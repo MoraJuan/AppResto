@@ -1,0 +1,44 @@
+# Verificación del frontend
+
+Ejecutada el 3 de octubre de 2026 con Node 24.13.0, Docker Desktop, Chromium y PostgreSQL real.
+
+## Resultados
+
+| Comprobación | Resultado |
+|---|---|
+| `npm.cmd run build` | TypeScript estricto y build Vite aprobados |
+| `npm.cmd test` | 6 pruebas Playwright aprobadas; sin reintentos |
+| Ingreso incorrecto y correcto | Mensaje del backend; acceso a los comercios propios |
+| Sucursales | Alta, edición, limpieza de dirección, desactivación, recarga y reactivación confirmadas |
+| Datos del comercio | Actualización y limpieza de razón social/CUIT confirmadas |
+| Empleados | Cuenta nueva, rol, desactivación y reactivación confirmados |
+| Cuenta existente | Payload sin nombre ni contraseña; identidad conservada; duplicado muestra conflicto y mantiene el formulario |
+| Empleado y acceso directo | Controles de administración ausentes; ruta de empleados redirige; backend rechaza modificación y comercio ajeno |
+| Revocación de sesión real | La siguiente consulta recibe `401`, limpia la pantalla protegida y vuelve al ingreso |
+| Respuesta demorada de otro comercio | Lectura cancelada; no reemplaza los datos del comercio nuevo |
+| Error de conexión | Ofrece reintento; no muestra una sesión inventada |
+| Build servido por Nginx | Ingreso, consulta, recarga de ruta directa y logout aprobados con la API real |
+| axe WCAG 2 A/AA y 2.1 AA | Sin infracciones en ingreso, sucursales, formulario de sucursal, empleados y vistas móviles comprobadas |
+| Móvil 375 × 812 y horizontal 812 × 375 | Sin desbordamiento horizontal; comprobación con movimiento reducido |
+| Capturas | Revisadas visualmente: ingreso, sucursales y adaptación móvil |
+| `docker compose build web` | Build aprobado; imagen Nginx con usuario 101 |
+| Inicio local por Compose | PostgreSQL, API y web saludables; `http://localhost:5173` muestra el ingreso sin errores JavaScript |
+| Proxy local | `/api/v1/auth/session` devuelve JSON `401` sin cookie, como corresponde |
+
+Las pruebas usan únicamente `postgres-test/app_resto_test`. Sus cuentas y comercios son fixtures sintéticos. La API de pruebas usa 18080; Vite 5174; Nginx 5175. Los contenedores temporales se eliminaron y PostgreSQL de pruebas se detuvo al finalizar.
+
+Las capturas y el reporte reproducibles se guardan en `test-results/` y `playwright-report/`. Se excluyen de Git. `login-local-docker.png` registra además la pantalla de la instalación local.
+
+## Integración con el backend
+
+- La consulta de comercios incorpora el rol del usuario; OpenAPI se actualizó a 0.3.0 y se validó con openapi-spec-validator 0.7.2.
+- La migración `00002_roles_en_comercios.sql` permite leer las pertenencias propias sin comercio seleccionado. Las otras pertenencias mantienen autorización y contexto de comercio.
+- La integración Go con `RUN_INTEGRATION=1 go test -race -count=1 ./...` pasó, incluyendo nuevos escenarios de roles y aislamiento global. `go vet ./...` y Compose config también pasaron.
+- La limpieza final de integración Go usa `goose reset` para revertir todas las migraciones, en lugar de asumir una única migración con `down`.
+- Se aplicó la migración de roles en desarrollo y se agregaron los orígenes locales de la web. No se insertaron fixtures en desarrollo: la comprobación actual devuelve cero usuarios.
+
+## Límites de la entrega
+
+La interfaz cubre organización y acceso. Las funciones gastronómicas todavía no implementadas en la API no tienen pantallas simuladas. El alta del primer comercio y propietario continúa mediante el comando administrativo. No hay registro público ni datos de demostración en la instalación local.
+
+Los controles automáticos de accesibilidad y las capturas cubren las pantallas indicadas; no constituyen una auditoría completa con lectores de pantalla.

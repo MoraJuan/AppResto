@@ -1,0 +1,9 @@
+export type EmployeeRole = 'encargado' | 'cajero' | 'mozo' | 'cocina'
+export type Role = 'propietario' | EmployeeRole
+export const roleLabels: Record<Role, string> = { propietario: 'Propietario', encargado: 'Encargado', cajero: 'Cajero', mozo: 'Mozo', cocina: 'Cocina' }
+export type Commerce = { id: string; nombre: string; slug: string; razon_social: string | null; cuit: string | null; moneda: string; estado: string }
+export type CommerceAccess = Commerce & { rol: Role }
+export type Branch = { id: string; comercio_id: string; nombre: string; direccion: string | null; zona_horaria: string; corte_dia_operativo: string; activo: boolean }
+export type Member = { id: string; comercio_id: string; usuario_id: string; nombre: string; email: string; rol: Role; activo: boolean }
+export type BranchInput = Pick<Branch, 'nombre' | 'direccion' | 'zona_horaria' | 'corte_dia_operativo'>
+export type MemberInput = { email: string; rol: EmployeeRole; nombre?: string; password?: string }

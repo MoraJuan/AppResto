@@ -1,0 +1,84 @@
+# Verificación
+
+## Primera etapa: infraestructura (histórica)
+
+Ejecutada el 2 de octubre de 2026 con Docker Desktop y contenedores Linux.
+
+| Comprobación | Resultado |
+|---|---|
+| Construcción de API y herramientas | Correcta |
+| `docker compose config --quiet` | Correcto |
+| `go test -race ./...` | Configuración y HTTP aprobados, sin carreras detectadas |
+| `go vet ./...` | Sin observaciones |
+| Versiones de herramientas | sqlc v1.29.0 y goose v3.24.3 |
+| Liveness y readiness con PostgreSQL activo | Ambos `200`, JSON `{"status":"ok"}` |
+| PostgreSQL detenido | Readiness `503`; liveness `200` |
+| PostgreSQL nuevamente activo | Readiness vuelve a `200` |
+| Configuración inválida en contenedor | Puerto inválido y URL con esquema incorrecto rechazados con salida 1; sin contraseña en logs |
+| Recreación del contenedor PostgreSQL | Mismo identificador del clúster y comentario de prueba de la base conservado |
+| Limpieza de comprobación de persistencia | Comentario de prueba eliminado; cero tablas en el esquema público |
+| SIGTERM a la API | Log `HTTP server stopped cleanly`, salida 0 |
+
+No se ejecutaron migraciones ni generación SQL: aún no hay tablas de negocio ni consultas. La prueba de persistencia utilizó temporalmente un comentario de la base, sin crear tablas ni registros de negocio.
+
+## Segunda etapa: organización y acceso
+
+Ejecutada el 2 de octubre de 2026. Base de integración independiente: `postgres-test/app_resto_test`, con tmpfs. Los fixtures no se insertaron en la base de desarrollo.
+
+| Comprobación | Resultado |
+|---|---|
+| goose up/down/up en base de pruebas | Correcto |
+| Generación sqlc 1.29.0 | Correcta |
+| `go test -race -count=1 ./...` con `RUN_INTEGRATION=1` | Aprobado |
+| `go vet ./...` | Sin observaciones |
+| Alta administrativa y slug duplicado | Alta atómica; usuario nuevo revertido ante conflicto |
+| Propietario existente en otro comercio | Misma identidad, nombre y hash; sin lectura de contraseña |
+| Sesión, expiración, logout y usuario inactivo | Acceso válido o rechazo `401` según corresponda |
+| Cookies y CSRF | HttpOnly/SameSite=Lax; Secure en producción; escritura sin CSRF/origen rechazada |
+| Dos comercios y pool de una conexión | Accesos cruzados rechazados; contexto no persiste tras commit/rollback |
+| RLS y FK compuestas | Lectura/escritura cruzada y referencias a sucursal/actor de otro comercio rechazadas |
+| Permisos de encargado/cajero/mozo/cocina | Consulta autorizada; administración denegada |
+| Desactivar/reactivar empleado | Efecto desde la siguiente solicitud, con la misma sesión |
+| Identidad global existente | No admite cambios de nombre/contraseña desde otra pertenencia |
+| Auditoría y atomicidad | Sin hashes/tokens; actualización/borrado denegados; operación revertida si falla el registro |
+| JSON y configuración | Campos desconocidos/nulos no permitidos rechazados; validación de TTL/orígenes |
+| Login incorrecto e inexistente | Mismo error; `429` al superar ventana por email/IP |
+| OpenAPI 3.0.3 | Validado con openapi-spec-validator 0.7.2 |
+| Imagen runtime sin privilegios | Construcción y arranque correctos con rol restringido; health checks `200` |
+| Flujo HTTP real desde PowerShell | Alta CLI en base de pruebas, login, cookie, lista, creación de sucursal y logout correctos |
+| Arranque limpio de la suite | Aprobado desde PostgreSQL vacío en tmpfs; no depende de migraciones previas |
+| Regresión de health checks con imagen final | PostgreSQL detenido: readiness `503`, liveness `200`; recuperación comprobada |
+
+Las migraciones de desarrollo se aplicaron explícitamente sin borrar el volumen. No se creó un propietario ni datos de demostración en desarrollo: el alta requiere los datos reales y la contraseña por entrada estándar.
+
+## Tercera etapa: modularización del backend
+
+Ejecutada el 3 de octubre de 2026. Se guardó una copia previa en `../App-Resto-backup-20261003-111114`, fuera del proyecto. Las pruebas unitarias y la integración existente pasaron antes de comenzar el refactor.
+
+Se retiró `internal/access`. Los servicios están en `auth` y `organization`; los adaptadores PostgreSQL en sus subpaquetes; HTTP en `httpapi`; la composición en `bootstrap`. La provisión administrativa y el alta inicial quedaron en archivos separados.
+
+| Comprobación final | Resultado |
+|---|---|
+| `go test -race ./...` | Aprobado; incluye las nuevas pruebas aisladas de servicios |
+| `RUN_INTEGRATION=1 go test -race -count=1 ./...` | Aprobado con PostgreSQL real en `postgres-test/app_resto_test` |
+| `go vet ./...` | Sin observaciones |
+| Compilación administrativa `go build -mod=readonly -trimpath -o /tmp/admin-modular ./cmd/admin` | Correcta dentro del contenedor de herramientas |
+| `docker compose build api` | Imagen runtime construida correctamente |
+| Arranque de la imagen final contra la base de pruebas | Correcto; `/api healthcheck` terminó con salida 0 |
+| `docker compose config --quiet` | Correcto |
+| Comparación con el respaldo | OpenAPI, migraciones, consultas, código sqlc, go.mod, go.sum, sqlc.yaml, Compose y primitivas de seguridad sin cambios |
+| Mensajes originales en español | Conservados; comprobación de codificación y de textos originales |
+
+Las nuevas pruebas cubren autorización antes del callback y antes de leer el cuerpo HTTP, comprobación de propietario desde los casos de uso, usuarios existentes, conflictos de identidad, errores de persistencia, defaults de sucursal, PATCH omitido/null y propagación del fallo de auditoría. Autenticación agrega pruebas de normalización, hash del token, usuario ausente/inactivo, rechazo de contraseña, rate limiting, revocación y desactivación concurrente al crear una sesión. Seguridad prueba cancelación y liberación de capacidad del límite de hashing.
+
+La suite PostgreSQL conserva las comprobaciones de RLS, aislamiento entre comercios, cambios de permisos con la misma sesión, expiración/revocación, protección del propietario y rollback real ante fallo de auditoría. El contenedor temporal de API se eliminó y PostgreSQL de pruebas se detuvo al finalizar. La API de desarrollo no se recreó.
+
+La documentación de responsabilidades, dependencias y flujo transaccional está en [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Cuarta etapa: integración con el frontend
+
+Ejecutada el 3 de octubre de 2026. La lista de comercios y la recuperación de sesión incluyen el rol vigente del usuario. La migración `00002_roles_en_comercios.sql` habilita únicamente las lecturas globales de pertenencias propias; mantiene el aislamiento de otras personas y comercios.
+
+`RUN_INTEGRATION=1 go test -race -count=1 ./...` pasó con nuevos escenarios de rol de propietario, roles de empleados y ausencia de otras pertenencias en contexto global. También pasaron `go vet ./...`, sqlc, Compose config y la validación de OpenAPI 0.3.0. La limpieza final usa `goose reset` para revertir todas las migraciones.
+
+El frontend pasó seis pruebas de navegador contra PostgreSQL real, incluyendo el build servido por Nginx. Ver [evidencia del frontend](../frontend/VERIFICACION.md). La migración se aplicó en desarrollo y el conjunto PostgreSQL/API/web quedó saludable; no se insertaron cuentas ni comercios de prueba en desarrollo.

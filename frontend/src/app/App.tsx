@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { LoginPage } from '../features/auth/LoginPage'
+import { useSession } from '../features/auth/SessionProvider'
+import { roleLabels } from '../features/organization/types'
+import { CommercePage } from '../features/organization/CommercePage'
+import { BranchesPage } from '../features/organization/BranchesPage'
+import { MembersPage } from '../features/organization/MembersPage'
+import { ErrorNotice, Loading } from '../shared/ui/Feedback'
+import { errorMessage } from '../shared/api/client'
+
+function CommercePicker() {
+  const { session } = useSession()
+  return <section><div className="page-heading"><div><span className="eyebrow">ESPACIO DE TRABAJO</span><h1>Tus comercios</h1><p className="muted">Elegí el comercio con el que vas a trabajar.</p></div></div>
+    {session?.comercios.length ? <div className="commerce-grid">{session.comercios.map(commerce => <Link key={commerce.id} className="commerce-card" to={`/comercios/${commerce.id}/sucursales`}>
+      <span className="card-monogram" aria-hidden="true">{commerce.nombre.slice(0, 1).toUpperCase()}</span><span className="badge">{roleLabels[commerce.rol]}</span><h2>{commerce.nombre}</h2><p>{commerce.moneda} · {commerce.slug}</p><span className="card-link">Abrir comercio <span aria-hidden="true">→</span></span>
+    </Link>)}</div> : <div className="empty-state"><h2>No tenés comercios disponibles</h2><p>Pedile al propietario que revise tu acceso.</p></div>}
+  </section>
+}
+
+function Shell() {
+  const { session, logout } = useSession()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const location = useLocation()
+  const main = useRef<HTMLElement>(null)
+  const commerce = session?.comercios.find(item => location.pathname.startsWith(`/comercios/${item.id}/`))
+  useEffect(() => { main.current?.focus(); setError('') }, [location.pathname])
+  const exit = async () => { setBusy(true); setError(''); try { await logout() } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) } }
+  return <div className="app-shell"><a href="#main" className="skip-link">Ir al contenido</a>
+    <aside className="sidebar"><Link className="brand" to="/comercios"><span className="brand-mark" aria-hidden="true">R</span>App Resto</Link><p className="sidebar-label">ADMINISTRACIÓN</p>
+      <nav aria-label="Navegación principal"><NavLink to="/comercios" end>Mis comercios</NavLink>{commerce && <>
+        <NavLink to={`/comercios/${commerce.id}/sucursales`}>Sucursales</NavLink>
+        <NavLink to={`/comercios/${commerce.id}/datos`}>Datos del comercio</NavLink>
+        {commerce.rol === 'propietario' && <NavLink to={`/comercios/${commerce.id}/empleados`}>Empleados</NavLink>}
+      </>}</nav><div className="sidebar-foot"><span className="small">Organización y acceso</span><span className="small muted">App Resto</span></div>
+    </aside>
+    <div className="workspace"><header className="topbar"><div><span className="small muted">{commerce ? 'COMERCIO ACTUAL' : 'TU ESPACIO'}</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
+      <main id="main" ref={main} tabIndex={-1} className="main-content">{error && <ErrorNotice message={error} />}<Outlet /></main>
+    </div>
+  </div>
+}
+
+export function CommerceBoundary() {
+  const { commerceId } = useParams()
+  const { session } = useSession()
+  const commerce = session?.comercios.find(item => item.id === commerceId)
+  if (!commerce) return <section className="empty-state"><h1>Comercio no disponible</h1><p>Tu cuenta no tiene acceso activo a este comercio.</p><Link className="button primary" to="/comercios">Volver a mis comercios</Link></section>
+  return <Outlet context={commerce} />
+}
+
+export function App() {
+  const { status, refresh, message } = useSession()
+  if (status === 'checking') return <main className="boot-state"><Loading label="Comprobando tu sesión…" /></main>
+  if (status === 'error') return <main className="boot-state"><ErrorNotice message={message} retry={() => { void refresh() }} /></main>
+  if (status === 'anonymous') return <LoginPage />
+  return <Routes><Route element={<Shell />}>
+    <Route path="/comercios" element={<CommercePicker />} />
+    <Route path="/comercios/:commerceId" element={<CommerceBoundary />}>
+      <Route index element={<Navigate to="sucursales" replace />} />
+      <Route path="sucursales" element={<BranchesPage />} />
+      <Route path="datos" element={<CommercePage />} />
+      <Route path="empleados" element={<MembersPage />} />
+    </Route>
+    <Route path="*" element={<Navigate to="/comercios" replace />} />
+  </Route></Routes>
+}
+

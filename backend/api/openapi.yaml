@@ -1,0 +1,747 @@
+openapi: "3.0.3"
+info:
+  title: "App Resto"
+  version: "0.3.0"
+  description: "Organización y acceso. Cookie revocable. Escrituras requieren Origin autorizado y, excepto login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy."
+servers:
+  -
+    url: "http://localhost:8080"
+security:
+  -
+    sessionCookie: []
+paths:
+  "/health/live":
+    get:
+      security: []
+      operationId: "getLiveness"
+      summary: "Servidor HTTP activo; no consulta PostgreSQL"
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+  "/health/ready":
+    get:
+      security: []
+      operationId: "getReadiness"
+      summary: "PostgreSQL disponible; límite de dos segundos"
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+        "503":
+          description: "PostgreSQL no disponible"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  status:
+                    type: "string"
+                    enum:
+                      - "unavailable"
+                required:
+                  - "status"
+  "/api/v1/auth/login":
+    post:
+      security: []
+      operationId: "login"
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                email:
+                  type: "string"
+                  format: "email"
+                  maxLength: 254
+                password:
+                  type: "string"
+                  description: "Máximo 256 bytes"
+              required:
+                - "email"
+                - "password"
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Cookie resto_session HttpOnly, SameSite=Lax; Secure en producción. Vence a las 24 horas por defecto."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/LoginResult"
+          headers:
+            Set-Cookie:
+              schema:
+                type: "string"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          description: "Cinco intentos por email y veinte por IP en quince minutos"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+          headers:
+            Retry-After:
+              schema:
+                type: "string"
+                example: "900"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/auth/session":
+    get:
+      operationId: "getSession"
+      responses:
+        "200":
+          description: "Usuario, comercios activos y CSRF"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  -
+                    $ref: "#/components/schemas/LoginResult"
+                  -
+                    type: "object"
+                    properties:
+                      comercios:
+                        type: "array"
+                        items:
+                          $ref: "#/components/schemas/ComercioAcceso"
+                    required:
+                      - "comercios"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/auth/logout":
+    post:
+      operationId: "logout"
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: "Sesión revocada y cookie eliminada"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/comercios":
+    get:
+      operationId: "listComercios"
+      summary: "Solo comercios activos con pertenencia activa"
+      responses:
+        "200":
+          description: "Lista; vacía cuando no tiene acceso a comercios activos"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ComercioAcceso"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/comercios/{comercio_id}":
+    parameters:
+      -
+        $ref: "#/components/parameters/ComercioID"
+    get:
+      operationId: "getComercio"
+      responses:
+        "200":
+          description: "Comercio autorizado"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Comercio"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+    patch:
+      operationId: "updateComercio"
+      summary: "Solo propietario. Slug, estado y moneda no se modifican por API."
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                nombre:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 120
+                razon_social:
+                  type: "string"
+                  nullable: true
+                  maxLength: 200
+                cuit:
+                  type: "string"
+                  nullable: true
+                  pattern: "^[0-9]{11}$"
+              additionalProperties: false
+              minProperties: 1
+      responses:
+        "200":
+          description: "Comercio actualizado y auditado"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Comercio"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/comercios/{comercio_id}/sucursales":
+    parameters:
+      -
+        $ref: "#/components/parameters/ComercioID"
+    get:
+      operationId: "listSucursales"
+      summary: "Empleados ven activas; propietario también ve desactivadas"
+      responses:
+        "200":
+          description: "Sucursales del comercio"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/Sucursal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+    post:
+      operationId: "createSucursal"
+      summary: "Solo propietario"
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CreateSucursal"
+      responses:
+        "201":
+          description: "Sucursal activa creada y auditada"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Sucursal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}":
+    parameters:
+      -
+        $ref: "#/components/parameters/ComercioID"
+      -
+        name: "sucursal_id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    patch:
+      operationId: "updateSucursal"
+      summary: "Solo propietario; desactivar conserva referencias"
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/PatchSucursal"
+      responses:
+        "200":
+          description: "Sucursal actualizada y auditada"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Sucursal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/comercios/{comercio_id}/miembros":
+    parameters:
+      -
+        $ref: "#/components/parameters/ComercioID"
+    get:
+      operationId: "listMiembros"
+      summary: "Solo propietario; incluye pertenencias desactivadas"
+      responses:
+        "200":
+          description: "Accesos del comercio"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  allOf:
+                    -
+                      $ref: "#/components/schemas/Miembro"
+                    -
+                      type: "object"
+                      properties:
+                        nombre:
+                          type: "string"
+                        email:
+                          type: "string"
+                          format: "email"
+                      required:
+                        - "nombre"
+                        - "email"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+    post:
+      operationId: "createMiembro"
+      summary: "Solo propietario; crear usuario o vincular existente"
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CreateMiembro"
+      responses:
+        "201":
+          description: "Pertenencia creada y auditada"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Miembro"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/Internal"
+  "/api/v1/comercios/{comercio_id}/miembros/{miembro_id}":
+    parameters:
+      -
+        $ref: "#/components/parameters/ComercioID"
+      -
+        name: "miembro_id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    patch:
+      operationId: "updateMiembro"
+      summary: "Solo propietario; no modifica ni otorga el rol propietario"
+      parameters:
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                rol:
+                  $ref: "#/components/schemas/RolEmpleado"
+                activo:
+                  type: "boolean"
+              additionalProperties: false
+              minProperties: 1
+      responses:
+        "200":
+          description: "Acceso actualizado y auditado; efecto desde la siguiente solicitud"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Miembro"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: "apiKey"
+      in: "cookie"
+      name: "resto_session"
+  parameters:
+    ComercioID:
+      name: "comercio_id"
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        format: "uuid"
+    Origin:
+      name: "Origin"
+      in: "header"
+      required: true
+      schema:
+        type: "string"
+        example: "http://localhost:8080"
+      description: "Origen exacto incluido en ALLOWED_ORIGINS"
+    CSRF:
+      name: "X-CSRF-Token"
+      in: "header"
+      required: true
+      schema:
+        type: "string"
+      description: "Devuelto por login o GET /api/v1/auth/session"
+  responses:
+    Healthy:
+      description: "Servicio disponible"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            properties:
+              status:
+                type: "string"
+                enum:
+                  - "ok"
+            required:
+              - "status"
+    BadRequest:
+      description: "JSON/campos/UUID inválidos; cuerpo máximo 32 KiB"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: "Credenciales incorrectas, usuario inactivo o sesión ausente/vencida/revocada"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: "Origen/CSRF inválido, rol insuficiente o comercio sin acceso activo"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: "Recurso inexistente o no visible en el comercio autorizado"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: "Pertenencia duplicada o intento de modificar identidad existente"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: "Error interno sin detalles de base ni credenciales"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: "object"
+      properties:
+        error:
+          type: "string"
+      required:
+        - "error"
+      additionalProperties: false
+    Usuario:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        nombre:
+          type: "string"
+        email:
+          type: "string"
+          format: "email"
+        estado:
+          type: "string"
+          enum:
+            - "activo"
+            - "inactivo"
+      required:
+        - "id"
+        - "nombre"
+        - "email"
+        - "estado"
+    LoginResult:
+      type: "object"
+      properties:
+        usuario:
+          $ref: "#/components/schemas/Usuario"
+        csrf_token:
+          type: "string"
+      required:
+        - "usuario"
+        - "csrf_token"
+    Comercio:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        nombre:
+          type: "string"
+        slug:
+          type: "string"
+        razon_social:
+          type: "string"
+          nullable: true
+        cuit:
+          type: "string"
+          nullable: true
+        moneda:
+          type: "string"
+          example: "ARS"
+        estado:
+          type: "string"
+          enum:
+            - "activo"
+            - "inactivo"
+        creado_en:
+          type: "string"
+          format: "date-time"
+        actualizado_en:
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "nombre"
+        - "slug"
+        - "moneda"
+        - "estado"
+        - "creado_en"
+        - "actualizado_en"
+    ComercioAcceso:
+      allOf:
+        - $ref: "#/components/schemas/Comercio"
+        - type: "object"
+          properties:
+            rol:
+              type: "string"
+              description: "Rol vigente del usuario autenticado en este comercio"
+              enum: ["propietario", "encargado", "cajero", "mozo", "cocina"]
+          required: ["rol"]
+    Sucursal:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        comercio_id:
+          type: "string"
+          format: "uuid"
+        nombre:
+          type: "string"
+        direccion:
+          type: "string"
+          nullable: true
+        zona_horaria:
+          type: "string"
+        corte_dia_operativo:
+          type: "string"
+          example: "00:00:00"
+        activo:
+          type: "boolean"
+        creado_en:
+          type: "string"
+          format: "date-time"
+        actualizado_en:
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "comercio_id"
+        - "nombre"
+        - "zona_horaria"
+        - "corte_dia_operativo"
+        - "activo"
+        - "creado_en"
+        - "actualizado_en"
+    RolEmpleado:
+      type: "string"
+      enum:
+        - "encargado"
+        - "cajero"
+        - "mozo"
+        - "cocina"
+    Miembro:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        comercio_id:
+          type: "string"
+          format: "uuid"
+        usuario_id:
+          type: "string"
+          format: "uuid"
+        rol:
+          type: "string"
+          enum:
+            - "propietario"
+            - "encargado"
+            - "cajero"
+            - "mozo"
+            - "cocina"
+        activo:
+          type: "boolean"
+        creado_en:
+          type: "string"
+          format: "date-time"
+        actualizado_en:
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "comercio_id"
+        - "usuario_id"
+        - "rol"
+        - "activo"
+    CreateSucursal:
+      type: "object"
+      properties:
+        nombre:
+          type: "string"
+          minLength: 1
+          maxLength: 120
+        direccion:
+          type: "string"
+          nullable: true
+          maxLength: 300
+        zona_horaria:
+          type: "string"
+          description: "Zona IANA"
+          default: "America/Argentina/Buenos_Aires"
+        corte_dia_operativo:
+          type: "string"
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$"
+          default: "00:00"
+      required:
+        - "nombre"
+      additionalProperties: false
+    PatchSucursal:
+      type: "object"
+      properties:
+        nombre:
+          type: "string"
+          minLength: 1
+          maxLength: 120
+        direccion:
+          type: "string"
+          nullable: true
+          maxLength: 300
+        zona_horaria:
+          type: "string"
+          description: "Zona IANA"
+          default: "America/Argentina/Buenos_Aires"
+        corte_dia_operativo:
+          type: "string"
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$"
+          default: "00:00"
+        activo:
+          type: "boolean"
+      additionalProperties: false
+      minProperties: 1
+    CreateMiembro:
+      type: "object"
+      properties:
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+        nombre:
+          type: "string"
+          minLength: 1
+          maxLength: 120
+        password:
+          type: "string"
+          minLength: 12
+          description: "Máximo 256 bytes; sin recortar ni transformar"
+        rol:
+          $ref: "#/components/schemas/RolEmpleado"
+      required:
+        - "email"
+        - "rol"
+      additionalProperties: false
+      description: "Nuevo usuario: requiere nombre y password. Existente: omitir ambos; enviarlos devuelve 409 sin modificar sus datos. No envía invitaciones."
