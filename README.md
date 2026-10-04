@@ -106,6 +106,7 @@ No hay registro público, recuperación de contraseña, invitaciones por correo,
 
 [Detalles del backend](backend/README.md) · [Arquitectura modular](backend/ARCHITECTURE.md) · [Evidencia de verificación](backend/VERIFICACION.md)
 
+<<<<<<< Updated upstream
 
 ## Cuentas de prueba
 
@@ -118,6 +119,8 @@ Estas cuentas son fixtures sintéticos de la suite Playwright. Solo se crean en 
 | `other-web@example.test` | `web-test-password-12345` | Propietario | Resto Ajeno |
 
 La aplicación no puede mostrar ni recuperar contraseñas de cuentas reales: conserva contraseñas con hash. En desarrollo no se crean usuarios por defecto; para obtener acceso, seguí [Crear un comercio y su propietario](#crear-un-comercio-y-su-propietario). Para empleados, el propietario crea el acceso desde la sección Empleados y define su rol y contraseña inicial.
+=======
+>>>>>>> Stashed changes
 ## Administración del SaaS
 
 El dueño de la plataforma ingresa en **http://localhost:5173/plataforma** con una cuenta independiente de los propietarios y empleados. Permite alta de comercios, vinculación de propietarios y suspensión/reactivación con motivo.
