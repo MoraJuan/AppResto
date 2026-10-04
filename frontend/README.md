@@ -77,3 +77,9 @@ npm.cmd test
 No ejecutar esta suite y la integración Go simultáneamente: comparten la base desechable. Los puertos 18080, 5174 y 5175 y los nombres `app-resto-web-test-api` y `app-resto-web-test-nginx` deben estar libres. Las capturas, trazas y reporte se guardan en `test-results/` y `playwright-report/`, excluidos de Git.
 
 Referencias del stack: [Vite](https://vite.dev/guide/) y [React](https://react.dev/learn/creating-a-react-app). Ver [evidencia de verificación](VERIFICACION.md).
+
+## Panel de plataforma
+
+`/plataforma` tiene su propio proveedor de sesión, cliente API y componentes en `features/platform`. Comparte estilos, feedback, modal y primitivas HTTP con el panel de comercios. Los tokens CSRF viven en memoria, separados por cliente; no se guardan credenciales ni datos de negocio en almacenamiento del navegador. El listado es paginado y obtiene búsqueda y filtros desde el servidor. El detalle permite cambios de estado con confirmación y motivo.
+
+Para crear la cuenta inicial y aplicar migraciones, seguir el apartado Administración del SaaS del README principal. Las pruebas del panel provisionan usuarios sintéticos exclusivamente en `app_resto_test`.

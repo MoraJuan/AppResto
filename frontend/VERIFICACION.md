@@ -42,3 +42,11 @@ Las capturas y el reporte reproducibles se guardan en `test-results/` y `playwri
 La interfaz cubre organización y acceso. Las funciones gastronómicas todavía no implementadas en la API no tienen pantallas simuladas. El alta del primer comercio y propietario continúa mediante el comando administrativo. No hay registro público ni datos de demostración en la instalación local.
 
 Los controles automáticos de accesibilidad y las capturas cubren las pantallas indicadas; no constituyen una auditoría completa con lectores de pantalla.
+
+## Plataforma SaaS - 4 de octubre de 2026
+
+`npm run build` y las ocho pruebas Chromium/Playwright pasaron sin reintentos. Se conservaron las seis pruebas de comercios y se agregaron dos de plataforma: alta de comercio y propietario, reutilización de identidad, detalle, recarga, suspensión/reactivación, filtros, convivencia de sesiones y cierre independiente; además ingreso/detalle/recarga sobre la imagen Nginx.
+
+Axe verificó WCAG A/AA y 2.1 AA en ingreso, listado, formulario, detalle y confirmación. Se comprobó la ausencia de desborde horizontal a 375x812 y se revisaron visualmente capturas de escritorio y móvil. Se corrigió la superposición entre nombres largos y el estado en tarjetas de plataforma. Esto no sustituye una auditoría completa con lector de pantalla.
+
+Capturas regeneradas en `test-results/plataforma-desktop.png`, `plataforma-mobile.png` y `plataforma-local.png`. Se verificó también el ingreso/listado/cierre real en http://localhost:5173/plataforma sin errores del navegador. Los datos sintéticos de pruebas quedan exclusivamente en la base de integración; sus contenedores se retiraron al finalizar.

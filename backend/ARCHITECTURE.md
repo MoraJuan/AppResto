@@ -56,3 +56,13 @@ No crear módulos vacíos, repositorios genéricos ni una carpeta de utilidades 
 ## Verificación
 
 Desde la raíz, usar los comandos Docker del README para `go test -race`, `go vet` e integración. La suite HTTP está en `internal/httpapi/integration_test.go`; exige la base aislada de pruebas antes de resetear migraciones. No ejecutar dos suites de integración sobre esa base al mismo tiempo.
+
+## Plataforma SaaS
+
+`internal/platform` contiene casos de uso independientes de HTTP y pgx; consume las interfaces Repository y Passwords declaradas junto al servicio. `platform/postgres` implementa persistencia y autenticación mediante sqlc. `httpapi` autoriza la sesión de plataforma antes de decodificar cuerpos; `bootstrap` compone ambos espacios con el mismo limitador de hashing.
+
+Se reutiliza `auth.Service` con un repositorio de identidades/sesiones separado. Las cookies y los tokens CSRF tienen espacios independientes. No se agregan roles a `miembro_comercio` ni permisos globales a propietarios. La identidad del caso de uso de plataforma lleva el hash del token de sesión; la persistencia vuelve a validar y bloquear la sesión y el administrador dentro de la operación atómica.
+
+Las funciones SQL de plataforma son una frontera privilegiada acotada. Tienen `search_path` fijo, no son ejecutables por PUBLIC y no conceden acceso directo a sus tablas al rol de la API. El alta y el cambio de estado se realizan con auditoría en la misma transacción PostgreSQL. El cambio de estado bloquea el comercio y compara el estado esperado; las altas comparten el bloqueo por email de los flujos existentes. Los servicios validan las entradas y entregan solo el hash de contraseña a persistencia.
+
+Las validaciones comunes del alta se encuentran en `organization.NormalizeOnboarding`, sin dependencias de persistencia. El alta CLI conserva sus tres registros de auditoría del comercio; el alta web de plataforma registra una operación agregada con autor de plataforma en `auditoria_plataforma`.

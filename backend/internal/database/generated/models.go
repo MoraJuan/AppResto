@@ -8,6 +8,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdministradorPlataforma struct {
+	ID            pgtype.UUID
+	Nombre        string
+	Email         string
+	PasswordHash  string
+	Estado        string
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type AuditoriaPlataforma struct {
+	ID         pgtype.UUID
+	ActorID    pgtype.UUID
+	ComercioID pgtype.UUID
+	Accion     string
+	Antes      []byte
+	Despues    []byte
+	Motivo     pgtype.Text
+	Fecha      pgtype.Timestamptz
+}
+
 type Auditorium struct {
 	ID         pgtype.UUID
 	ComercioID pgtype.UUID
@@ -42,6 +63,15 @@ type MiembroComercio struct {
 	Activo        bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
+}
+
+type SesionPlataforma struct {
+	ID         pgtype.UUID
+	UsuarioID  pgtype.UUID
+	TokenHash  []byte
+	VenceEn    pgtype.Timestamptz
+	RevocadaEn pgtype.Timestamptz
+	CreadoEn   pgtype.Timestamptz
 }
 
 type SesionUsuario struct {

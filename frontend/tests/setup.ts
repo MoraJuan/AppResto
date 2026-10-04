@@ -14,6 +14,7 @@ export default async function setup() {
   tools(['goose', 'up'])
   tools(['goose', 'reset'])
   tools(['goose', 'up'])
+  tools(['go','run','./cmd/admin','crear-plataforma','--nombre','Platform Web','--email','platform-web@example.test'], `${password}\n`)
   const a = createTrade('Resto Web Uno', 'resto-web-uno', ownerEmail, 'Propietario Web')
   const b = createTrade('Resto Web Dos', 'resto-web-dos', ownerEmail, 'Propietario Web')
   const other = createTrade('Resto Ajeno', 'resto-web-ajeno', otherOwnerEmail, 'Otro propietario')

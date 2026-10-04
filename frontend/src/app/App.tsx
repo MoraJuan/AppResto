@@ -1,3 +1,4 @@
+import { Brand } from '../shared/ui/Brand'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -28,7 +29,7 @@ function Shell() {
   useEffect(() => { main.current?.focus(); setError('') }, [location.pathname])
   const exit = async () => { setBusy(true); setError(''); try { await logout() } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) } }
   return <div className="app-shell"><a href="#main" className="skip-link">Ir al contenido</a>
-    <aside className="sidebar"><Link className="brand" to="/comercios"><span className="brand-mark" aria-hidden="true">R</span>App Resto</Link><p className="sidebar-label">ADMINISTRACIÓN</p>
+    <aside className="sidebar"><Link className="brand" to="/comercios"><Brand /></Link><p className="sidebar-label">ADMINISTRACIÓN</p>
       <nav aria-label="Navegación principal"><NavLink to="/comercios" end>Mis comercios</NavLink>{commerce && <>
         <NavLink to={`/comercios/${commerce.id}/sucursales`}>Sucursales</NavLink>
         <NavLink to={`/comercios/${commerce.id}/datos`}>Datos del comercio</NavLink>

@@ -193,6 +193,16 @@ El diagrama muestra relaciones de negocio; omite relaciones transversales de com
 
 Las extensiones requieren migraciones y ajustes de lógica. Conservar comercio, sucursal, variante, cuenta, pago y libros reduce el cambio, pero no elimina el trabajo de incorporar nuevos módulos.
 
+## Administración de la plataforma SaaS
+
+El panel interno `/plataforma` permite dar de alta comercios con su primera sucursal y propietario, listar sus datos administrativos y suspender o reactivar su acceso. Tiene identidad y sesión propias: un administrador del SaaS no obtiene pertenencia ni permisos operativos en los comercios.
+
+Esta infraestructura agrega tres tablas al recorte gastronómico de 22 tablas: `administrador_plataforma`, `sesion_plataforma` y `auditoria_plataforma` (25 en el modelo extendido). La auditoría registra al operador real; no lo representa como propietario del comercio. El comando administrativo previo conserva su auditoría y comportamiento.
+
+La suspensión utiliza `comercio.estado = inactivo`, conserva datos y pertenencias, y bloquea el acceso desde la siguiente solicitud. No afecta los otros comercios del usuario. La reactivación restablece las pertenencias activas. Cada cambio requiere motivo y se confirma junto con su auditoría.
+
+El alta puede crear una identidad de propietario con contraseña inicial entregada manualmente o vincular un usuario activo existente sin modificar sus credenciales. No hay registro público ni envío automático de emails. Planes, suscripciones, cuotas y cobros del SaaS siguen pospuestos.
+
 ## Orden de desarrollo sugerido
 
 1. Comercio, sucursal, acceso y catálogo.

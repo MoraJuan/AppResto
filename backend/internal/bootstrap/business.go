@@ -12,6 +12,8 @@ import (
 	"app-resto/backend/internal/httpapi"
 	"app-resto/backend/internal/organization"
 	orgpg "app-resto/backend/internal/organization/postgres"
+	"app-resto/backend/internal/platform"
+	platformpg "app-resto/backend/internal/platform/postgres"
 	"app-resto/backend/internal/security"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,5 +27,13 @@ func Business(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (http.
 	}
 	transactions := orgpg.NewTransactions(database.NewTransactions(pool))
 	org := organization.New(transactions, passwords)
-	return httpapi.Business(authentication, org, cfg, logger), nil
+	platformRepo := platformpg.New(pool)
+	platformAuth, err := auth.New(platformRepo, passwords, cfg.SessionTTL)
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/plataforma/", httpapi.Platform(platformAuth, platform.New(platformRepo, passwords), cfg, logger))
+	mux.Handle("/", httpapi.Business(authentication, org, cfg, logger))
+	return mux, nil
 }

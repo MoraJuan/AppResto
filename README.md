@@ -105,3 +105,31 @@ docker compose down
 No hay registro público, recuperación de contraseña, invitaciones por correo, transferencia de propiedad ni tokens móviles. La limitación de login cuenta todos los intentos: cinco por email normalizado y veinte por IP en quince minutos. Es memoria local de esta instancia, se reinicia con el proceso y no utiliza cabeceras de proxy como IP confiable.
 
 [Detalles del backend](backend/README.md) · [Arquitectura modular](backend/ARCHITECTURE.md) · [Evidencia de verificación](backend/VERIFICACION.md)
+
+
+## Cuentas de prueba
+
+Estas cuentas son fixtures sintéticos de la suite Playwright. Solo se crean en la base temporal `app_resto_test` durante las pruebas; la suite los limpia al terminar. No son cuentas de la instalación local ni de producción.
+
+| Correo | Contraseña de prueba | Rol | Comercio de prueba |
+|---|---|---|---|
+| `owner-web@example.test` | `web-test-password-12345` | Propietario | Resto Web Uno y Resto Web Dos |
+| `employee-web@example.test` | `web-test-password-12345` | Mozo | Resto Web Uno |
+| `other-web@example.test` | `web-test-password-12345` | Propietario | Resto Ajeno |
+
+La aplicación no puede mostrar ni recuperar contraseñas de cuentas reales: conserva contraseñas con hash. En desarrollo no se crean usuarios por defecto; para obtener acceso, seguí [Crear un comercio y su propietario](#crear-un-comercio-y-su-propietario). Para empleados, el propietario crea el acceso desde la sección Empleados y define su rol y contraseña inicial.
+## Administración del SaaS
+
+El dueño de la plataforma ingresa en **http://localhost:5173/plataforma** con una cuenta independiente de los propietarios y empleados. Permite alta de comercios, vinculación de propietarios y suspensión/reactivación con motivo.
+
+Aplicar las migraciones y crear el administrador inicial desde las herramientas administrativas:
+
+```powershell
+docker compose run --rm --no-deps tools goose up
+docker compose run --rm tools go run ./cmd/admin crear-plataforma --nombre "Administrador de plataforma" --email tu-correo@ejemplo.com
+docker compose --profile web up --build -d --wait api web
+```
+
+El comando solicita una contraseña de al menos 12 caracteres por entrada estándar, sin eco cuando tiene terminal. Rechaza correos existentes; no cambia contraseñas ni habilita cuentas automáticamente. No hay credenciales predeterminadas. Los administradores se provisionan con este comando, fuera de la API pública.
+
+Las credenciales de `ADMIN_DATABASE_URL` siguen exclusivamente en las herramientas; la API usa `app_resto_app` sin privilegios administrativos. La suspensión de un comercio conserva sus datos y no bloquea los otros comercios de sus miembros.

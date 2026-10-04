@@ -501,6 +501,7 @@ func TestIntegration(t *testing.T) {
 	if strings.Contains(logs.String(), password) || strings.Contains(logs.String(), ca.cookie.Value) {
 		t.Fatal("secrets in logs")
 	}
+	t.Run("platform", func(t *testing.T) { testPlatform(t, h, ap, pool) })
 	// All fixtures stay in the isolated test DB and are removed on successful run.
 	migrate(t, adminDSN, "reset")
 	migrate(t, adminDSN, "up")

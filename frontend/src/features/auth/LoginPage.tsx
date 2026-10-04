@@ -1,3 +1,4 @@
+import { Brand } from '../../shared/ui/Brand'
 import { useState, type FormEvent } from 'react'
 import { useSession } from './SessionProvider'
 import { errorMessage } from '../../shared/api/client'
@@ -19,7 +20,7 @@ export function LoginPage() {
   }
   return <main className="login-page">
     <section className="login-story" aria-label="App Resto">
-      <div className="brand"><span className="brand-mark" aria-hidden="true">R</span>App Resto</div>
+      <div className="brand"><Brand /></div>
       <div className="story-copy"><span className="eyebrow">TU COMERCIO, EN ORDEN</span><h1>Una base simple.<br />Un equipo conectado.</h1><p>Administrá tus comercios, organizá las sucursales y dale a cada persona el acceso que necesita.</p></div>
       <span className="story-foot">Organización y acceso</span>
     </section>

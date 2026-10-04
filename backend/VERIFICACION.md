@@ -82,3 +82,13 @@ Ejecutada el 3 de octubre de 2026. La lista de comercios y la recuperación de s
 `RUN_INTEGRATION=1 go test -race -count=1 ./...` pasó con nuevos escenarios de rol de propietario, roles de empleados y ausencia de otras pertenencias en contexto global. También pasaron `go vet ./...`, sqlc, Compose config y la validación de OpenAPI 0.3.0. La limpieza final usa `goose reset` para revertir todas las migraciones.
 
 El frontend pasó seis pruebas de navegador contra PostgreSQL real, incluyendo el build servido por Nginx. Ver [evidencia del frontend](../frontend/VERIFICACION.md). La migración se aplicó en desarrollo y el conjunto PostgreSQL/API/web quedó saludable; no se insertaron cuentas ni comercios de prueba en desarrollo.
+
+## Plataforma SaaS - 4 de octubre de 2026
+
+La suite previa al cambio pasó. Con la migración 00003 se ejecutaron `RUN_INTEGRATION=1 go test -race -count=1 ./...`, `go vet ./...` y compilación de ambos comandos en Docker. Resultado: correcto.
+
+Las pruebas reales verifican sesiones independientes, rechazo de accesos cruzados, autorización antes de leer el cuerpo, Origin, CSRF, JSON desconocido/null, límite de cuerpo, cookie de plataforma, rate limiting, alta nueva, reutilización de identidades sin cambiar credenciales, usuarios inactivos, duplicados y auditoría. Un trigger de fallo en la base de integración prueba rollback tanto del alta como del cambio de estado. Cambios concurrentes producen una respuesta 200 y una 409. Suspender un comercio bloquea ese contexto y conserva los otros accesos; reactivarlo restaura el acceso existente.
+
+La base destructiva es exclusivamente `postgres-test/app_resto_test`, validada por el harness. Se verificó reset/up y down/up con las tres migraciones. El contrato OpenAPI 0.4.0 pasó openapi-spec-validator 0.7.2. La API local permanece con el rol PostgreSQL restringido y servicios saludables.
+
+La puesta en marcha local aplicó solo la migración pendiente y provisionó una identidad de plataforma mediante CLI. No se modificaron las identidades ni los dos comercios existentes. Se comprobó ingreso, listado y cierre de sesión en el sitio local; sin errores del navegador. Las credenciales locales se guardaron fuera del repositorio con permisos restringidos al usuario de Windows.
