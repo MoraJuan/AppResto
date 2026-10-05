@@ -24,13 +24,16 @@ import (
 func Business(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 	passwords := security.NewPasswords()
 	authentication, err := auth.New(authpg.New(pool), passwords, cfg.SessionTTL)
+
 	if err != nil {
 		return nil, err
 	}
+
 	transactions := orgpg.NewTransactions(database.NewTransactions(pool))
 	org := organization.New(transactions, passwords)
 	platformRepo := platformpg.New(pool)
 	platformAuth, err := auth.New(platformRepo, passwords, cfg.SessionTTL)
+	
 	if err != nil {
 		return nil, err
 	}
