@@ -1,4 +1,6 @@
-package organization
+package organization_test
+
+import . "app-resto/backend/internal/organization"
 
 import (
 	"context"

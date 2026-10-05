@@ -1,4 +1,6 @@
-package security
+package security_test
+
+import . "app-resto/backend/internal/security"
 
 import (
 	"encoding/binary"

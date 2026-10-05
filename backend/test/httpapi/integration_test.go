@@ -502,6 +502,7 @@ func TestIntegration(t *testing.T) {
 		t.Fatal("secrets in logs")
 	}
 	t.Run("platform", func(t *testing.T) { testPlatform(t, h, ap, pool) })
+	t.Run("catalog", func(t *testing.T) { testCatalog(t, ap, pool) })
 	// All fixtures stay in the isolated test DB and are removed on successful run.
 	migrate(t, adminDSN, "reset")
 	migrate(t, adminDSN, "up")

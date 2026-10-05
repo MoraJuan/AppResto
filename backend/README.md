@@ -22,9 +22,10 @@ internal/httpapi/     Rutas, handlers, DTO, seguridad HTTP y health checks
 api/                  Contrato OpenAPI
 migrations/           Migraciones goose
 queries/              Consultas fuente de sqlc
+test/                 Pruebas unitarias e integración, agrupadas por paquete
 ```
 
-Autenticación y organización son los módulos funcionales actuales. Catálogo, pedidos y dinero se incorporarán después, sin crear módulos vacíos ni tablas anticipadas. Ver [arquitectura y reglas de dependencias](ARCHITECTURE.md).
+Autenticación, organización, plataforma y catálogo son los módulos funcionales actuales. `internal/catalog` implementa el catálogo compartido del comercio y las ofertas de sus sucursales; su adaptador PostgreSQL utiliza sqlc y transacciones RLS. Pedidos y dinero se incorporarán después, sin crear módulos vacíos ni tablas anticipadas. Ver [arquitectura y reglas de dependencias](ARCHITECTURE.md).
 
 ## Versiones fijadas
 

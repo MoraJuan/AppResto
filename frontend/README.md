@@ -1,6 +1,6 @@
 # Frontend App Resto
 
-Interfaz web básica en React, Vite y TypeScript para la organización y el acceso implementados en el backend. La interfaz está en español y se adapta a escritorio y móvil.
+Interfaz web en React, Vite y TypeScript para organización, acceso y catálogo gastronómico por sucursal. La interfaz está en español y se adapta a escritorio y móvil.
 
 ## Pantallas y funciones
 
@@ -10,7 +10,11 @@ Interfaz web básica en React, Vite y TypeScript para la organización y el acce
 - Sucursales: consulta y búsqueda; creación, edición, desactivación y reactivación para propietarios. Los empleados ven las activas.
 - Empleados: lista y búsqueda, cuenta nueva o vinculación de cuenta existente, cambio de rol y desactivación/reactivación. El propietario está protegido.
 
-Catálogo, pedidos, cocina, caja, reportes y stock siguen pendientes de backend. El alta inicial de comercio y propietario se realiza con el comando administrativo del README principal. Esta interfaz no implementa registro público, recuperación de contraseña ni envío de invitaciones.
+- Espacio gastronómico por sucursal: entrada desde una sucursal activa, contexto visible, cambio de sucursal y vuelta a la administración del comercio.
+- Catálogo: categorías ordenadas, productos elaborados/reventa y presentaciones compartidos por comercio; precios y disponibilidad propios de la sucursal. Alta, edición, desactivación y reactivación para propietarios y encargados; consulta para los otros roles.
+- Búsqueda por nombre o presentación, filtros por categoría y disponibilidad, ofertas sin configurar y manejo de errores sin perder el formulario.
+
+Pedidos, cocina, caja, reportes y stock siguen pendientes. Tampoco hay carga de imágenes. El alta inicial de comercio y propietario se realiza desde plataforma o con el comando administrativo del README principal. Esta interfaz no implementa registro público, recuperación de contraseña ni envío de invitaciones.
 
 ## Ejecutar con Docker
 
@@ -83,3 +87,10 @@ Referencias del stack: [Vite](https://vite.dev/guide/) y [React](https://react.d
 `/plataforma` tiene su propio proveedor de sesión, cliente API y componentes en `features/platform`. Comparte estilos, feedback, modal y primitivas HTTP con el panel de comercios. Los tokens CSRF viven en memoria, separados por cliente; no se guardan credenciales ni datos de negocio en almacenamiento del navegador. El listado es paginado y obtiene búsqueda y filtros desde el servidor. El detalle permite cambios de estado con confirmación y motivo.
 
 Para crear la cuenta inicial y aplicar migraciones, seguir el apartado Administración del SaaS del README principal. Las pruebas del panel provisionan usuarios sintéticos exclusivamente en `app_resto_test`.
+
+
+## Navigation spaces
+
+Administration keeps commerce, branch and employee management together. Active branches expose **Abrir software**. The restaurant software has an orange sidebar with grouped future modules marked **Próximamente**, disabled without routes. **Cambiar sucursal** and **Volver a administración** return to the current commerce branch list. Breadcrumbs preserve the current context. On mobile, **Menú** expands the navigation.
+
+Catalog views use `?vista=productos|categorias`; Products is the default for absent or unknown values. Reload and browser history preserve the selected view. Categories, products and presentations remain shared across the commerce; prices and availability remain specific to the selected branch.

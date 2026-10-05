@@ -7,3 +7,6 @@ export const webContainer = 'app-resto-web-test-nginx'
 export const origin = 'http://127.0.0.1:5174'
 export const apiOrigin = 'http://127.0.0.1:18080'
 export const nginxOrigin = 'http://127.0.0.1:5175'
+
+export const catalogOwnerEmail = 'catalog-owner-web@example.test'
+export const catalogEmployeeEmail = 'catalog-employee-web@example.test'

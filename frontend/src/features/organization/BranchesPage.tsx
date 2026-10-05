@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { organizationApi } from './api'
 import type { Branch, CommerceAccess } from './types'
 import { useResource } from '../../shared/hooks/useResource'
@@ -26,6 +26,7 @@ function BranchesWorkspace({ commerce }: { commerce: CommerceAccess }) {
     {resource.data && (branches.length ? <div className="branch-grid">{branches.map((branch, index) => <article className="branch-card" key={branch.id}>
       <div className="branch-card-top"><span className="branch-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><Status active={branch.activo} /></div><h2>{branch.nombre}</h2><p className="branch-address">{branch.direccion || 'Dirección sin informar'}</p>
       <dl className="branch-details"><div><dt>Zona horaria</dt><dd>{branch.zona_horaria}</dd></div><div><dt>Corte del día operativo</dt><dd>{branch.corte_dia_operativo}</dd></div></dl>
+      {branch.activo && <Link className="button primary full branch-enter" to={`/comercios/${commerce.id}/sucursales/${branch.id}`}>Abrir software</Link>}
       {owner && <button className="button secondary full" onClick={() => { setSuccess(''); setForm(branch) }} aria-label={`Editar sucursal ${branch.nombre}`}>Editar sucursal</button>}
     </article>)}</div> : <div className="empty-state"><h2>{search ? 'No encontramos esa sucursal' : 'Todavía no hay sucursales disponibles'}</h2><p>{search ? 'Probá con otro nombre.' : owner ? 'Creá una sucursal para organizar tu comercio.' : 'El propietario puede revisar la disponibilidad de los locales.'}</p></div>)}
     {form && <BranchForm commerceId={commerce.id} branch={form === 'new' ? undefined : form} onClose={() => setForm(null)} onSaved={() => { setSuccess(form === 'new' ? 'Sucursal creada.' : 'Sucursal actualizada.'); setForm(null); resource.reload() }} />}

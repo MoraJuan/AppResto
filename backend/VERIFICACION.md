@@ -1,5 +1,17 @@
 # Verificación
 
+## Catálogo gastronómico por sucursal — 4 de octubre de 2026
+
+- `RUN_INTEGRATION=1 go test -race -count=1 ./...`: aprobado con PostgreSQL real aislado. Incluye las suites existentes de organización, acceso y plataforma.
+- Catálogo: producto y variante Estándar con sus auditorías, precios decimales exactos, repetición de PUT sin ofertas duplicadas y ofertas diferentes por sucursal comprobados.
+- Permisos: propietario y encargado escriben; cajero, mozo y cocina consultan. El encargado conserva la prohibición de administrar sucursales. Pertenencia revocada, comercio suspendido y sucursal inactiva bloquean las siguientes solicitudes.
+- Aislamiento: referencias ajenas rechazadas por HTTP; lectura y escritura directas mediante el rol de aplicación verifican RLS sin depender del handler.
+- Integridad: dos solicitudes concurrentes con varias conexiones no pueden desactivar ambas últimas variantes. También se comprobó que PostgreSQL rechaza al confirmar un producto activo sin variantes y revierte su inserción.
+- `go vet ./...`, generación sqlc, `docker compose config --quiet`, OpenAPI 0.5.0 y `git diff --check`: aprobados.
+- Migración 00004 aplicada en la instalación local sin resetear el volumen; API y web reconstruidas y saludables. Readiness y web local responden correctamente.
+
+Solo se crean fixtures en `postgres-test/app_resto_test`; las pruebas no insertan productos de ejemplo en desarrollo. La migración agrega el catálogo, no pedidos, dinero ni stock.
+
 ## Primera etapa: infraestructura (histórica)
 
 Ejecutada el 2 de octubre de 2026 con Docker Desktop y contenedores Linux.

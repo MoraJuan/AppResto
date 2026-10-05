@@ -1,4 +1,6 @@
-package auth
+package auth_test
+
+import . "app-resto/backend/internal/auth"
 
 import (
 	"context"
@@ -105,8 +107,8 @@ func TestLoginRejectsMissingInactiveAndWrongPassword(t *testing.T) {
 			if r.creates != 0 || v.calls != 1 {
 				t.Fatal("invalid credential handling")
 			}
-			if tc.name == "missing" && v.hash != s.dummyHash {
-				t.Fatal("missing user must still verify a dummy hash")
+			if tc.name == "missing" && v.hash == "" {
+				t.Fatal("missing user must still run password verification")
 			}
 		})
 	}

@@ -1,6 +1,6 @@
 # App Resto
 
-Backend Go y frontend web de organización y acceso, basados en [Docs/Base.md](Docs/Base.md). El catálogo y la operación gastronómica se implementarán después. Ver [frontend: funciones e inicio](frontend/README.md).
+Backend Go y frontend web de organización, acceso y catálogo gastronómico por sucursal, basados en [Docs/Base.md](Docs/Base.md). Ver [frontend: funciones e inicio](frontend/README.md).
 
 ## Preparar el entorno en PowerShell
 
@@ -70,7 +70,15 @@ Después de aplicar las migraciones y crear un propietario, iniciar la interfaz 
 docker compose --profile web up --build -d --wait api web
 ```
 
-Abrir **http://localhost:5173**. Incluye ingreso, selección de comercio, datos generales, sucursales y empleados. Los propietarios administran; los empleados consultan. El alta inicial sigue siendo administrativa. No se agregan datos de ejemplo. Ver [desarrollo, estructura y pruebas del frontend](frontend/README.md).
+Abrir **http://localhost:5173**. Incluye ingreso, selección de comercio, datos generales, sucursales y empleados. Desde una sucursal activa, **Entrar a la sucursal** abre el software gastronómico con su catálogo. Los propietarios administran organización y accesos; propietarios y encargados administran el catálogo, mientras los demás roles lo consultan. El alta inicial sigue siendo administrativa. No se agregan datos de ejemplo. Ver [desarrollo, estructura y pruebas del frontend](frontend/README.md).
+
+### Catálogo de cada sucursal
+
+La ruta `/comercios/:commerceId/sucursales/:branchId` muestra el comercio, la sucursal y el usuario actuales. Permite administrar categorías, productos elaborados o de reventa, presentaciones, precios y disponibilidad. Cada producto se crea junto con una presentación Estándar. Los formularios advierten qué cambios afectan a todas las sucursales.
+
+PostgreSQL es compartido: categorías, productos y variantes pertenecen al comercio; precios y disponibilidad pertenecen a cada sucursal. Crear una sucursal no copia ofertas. Una presentación sin oferta figura como **Sin configurar**. El precio debe ser positivo, admite cuatro decimales y se transmite como texto. La disponibilidad efectiva también requiere categoría, producto, presentación y sucursal activos. No se permite dejar un producto activo sin presentaciones activas.
+
+Aplicar la migración `00004_catalogo.sql` con `docker compose run --rm --no-deps tools goose up` antes de actualizar API y web. Las escrituras conservan auditoría y aislamiento por comercio. No hay imágenes, control de stock, pedidos, cocina, caja, cobros ni reportes en esta entrega.
 
 ## Pruebas
 
@@ -106,7 +114,6 @@ No hay registro público, recuperación de contraseña, invitaciones por correo,
 
 [Detalles del backend](backend/README.md) · [Arquitectura modular](backend/ARCHITECTURE.md) · [Evidencia de verificación](backend/VERIFICACION.md)
 
-<<<<<<< Updated upstream
 
 ## Cuentas de prueba
 
@@ -119,8 +126,6 @@ Estas cuentas son fixtures sintéticos de la suite Playwright. Solo se crean en 
 | `other-web@example.test` | `web-test-password-12345` | Propietario | Resto Ajeno |
 
 La aplicación no puede mostrar ni recuperar contraseñas de cuentas reales: conserva contraseñas con hash. En desarrollo no se crean usuarios por defecto; para obtener acceso, seguí [Crear un comercio y su propietario](#crear-un-comercio-y-su-propietario). Para empleados, el propietario crea el acceso desde la sección Empleados y define su rol y contraseña inicial.
-=======
->>>>>>> Stashed changes
 ## Administración del SaaS
 
 El dueño de la plataforma ingresa en **http://localhost:5173/plataforma** con una cuenta independiente de los propietarios y empleados. Permite alta de comercios, vinculación de propietarios y suspensión/reactivación con motivo.

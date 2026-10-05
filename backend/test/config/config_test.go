@@ -1,4 +1,6 @@
-package config
+package config_test
+
+import . "app-resto/backend/internal/config"
 
 import (
 	"strings"

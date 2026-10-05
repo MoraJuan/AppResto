@@ -1,5 +1,7 @@
 package httpapi_test
 
+import . "app-resto/backend/internal/httpapi"
+
 import (
 	"app-resto/backend/internal/admin"
 	"bytes"

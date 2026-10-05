@@ -14,6 +14,8 @@ import (
 
 type Repository struct{ q *db.Queries }
 
+func NewRepository(q *db.Queries) *Repository { return &Repository{q: q} }
+
 var _ organization.Repository = (*Repository)(nil)
 
 // identifiers converts optional and required UUID fields at the driver boundary.

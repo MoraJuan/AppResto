@@ -1,5 +1,32 @@
 # Verificación del frontend
 
+## Catálogo por sucursal — 4 de octubre de 2026
+
+La suite completa pasó **12 pruebas Playwright, sin reintentos**, con Chromium, API Go y PostgreSQL real. Incluye las pruebas previas de organización, acceso y plataforma.
+
+| Comprobación | Resultado |
+|---|---|
+| Entrada desde sucursal activa | Abre su espacio gastronómico con comercio, sucursal y usuario visibles |
+| Categorías, productos y presentaciones | Alta, edición del producto, presentación Estándar, nueva presentación, desactivación y reactivación verificadas |
+| Ofertas locales | Precios distintos entre dos sucursales; una oferta nueva no aparece en la otra |
+| Catálogo compartido | Cambiar el nombre del producto se refleja al abrir la otra sucursal |
+| Errores de escritura | Precio cero y última variante activa rechazados; formulario conservado |
+| Persistencia | Recarga recupera productos, variantes y precios desde PostgreSQL |
+| Consulta de empleados | Sin controles de escritura; ruta ajena bloqueada |
+| Sucursal inactiva | Sin enlace de entrada y ruta directa rechazada por el servidor |
+| Cambio de contexto | Una respuesta demorada de la sucursal anterior no modifica las ofertas del nuevo local |
+| Conexión | Fallo al guardar conserva el formulario; fallo al consultar ofrece reintento funcional |
+| Nginx | Ruta directa y recuperación de sesión funcionan con el build de producción |
+| Accesibilidad | axe WCAG 2 A/AA y 2.1 AA sin infracciones en las vistas comprobadas; apertura y cierre de formulario con teclado |
+| Móvil | 375 × 812 sin desbordamiento horizontal; captura revisada visualmente |
+| Build | TypeScript y Vite aprobados, también dentro de Docker |
+
+Capturas revisadas: `test-results/catalogo-desktop.png` y `test-results/catalogo-mobile.png`. El reporte está en `playwright-report/`. Los artefactos se excluyen de Git. Los fixtures del catálogo usan identidades propias para no interferir con los límites de login de las pruebas anteriores.
+
+El catálogo ya está implementado; las limitaciones de organización y acceso descritas en el registro histórico siguiente corresponden a la entrega del 3 de octubre. Siguen pendientes pedidos, cocina, caja, stock, QR y reportes. No se muestran botones simulados ni se crean datos de demostración en desarrollo.
+
+## Registro histórico: organización y acceso
+
 Ejecutada el 3 de octubre de 2026 con Node 24.13.0, Docker Desktop, Chromium y PostgreSQL real.
 
 ## Resultados
@@ -50,3 +77,12 @@ Los controles automáticos de accesibilidad y las capturas cubren las pantallas 
 Axe verificó WCAG A/AA y 2.1 AA en ingreso, listado, formulario, detalle y confirmación. Se comprobó la ausencia de desborde horizontal a 375x812 y se revisaron visualmente capturas de escritorio y móvil. Se corrigió la superposición entre nombres largos y el estado en tarjetas de plataforma. Esto no sustituye una auditoría completa con lector de pantalla.
 
 Capturas regeneradas en `test-results/plataforma-desktop.png`, `plataforma-mobile.png` y `plataforma-local.png`. Se verificó también el ingreso/listado/cierre real en http://localhost:5173/plataforma sin errores del navegador. Los datos sintéticos de pruebas quedan exclusivamente en la base de integración; sus contenedores se retiraron al finalizar.
+
+
+## Navigation spaces - 2026-10-04
+
+- `npm run build`: passed.
+- `npm test -- catalog.spec.ts organization.spec.ts`: 11 passed, using the disposable PostgreSQL test database and Vite/Nginx.
+- Verified URL-based catalog views, reload, back/forward, disabled future modules, keyboard navigation and mobile menu.
+- Axe WCAG 2 A/AA and 2.1 AA checks passed. Orange sidebar ink uses `#020617`: `#0f172a` measured 4.42:1 on `#d9531e`, below 4.5:1.
+- Desktop and mobile screenshots inspected in `test-results/software-desktop.png`, `software-mobile-menu.png`, `catalogo-desktop.png` and `catalogo-mobile.png`.

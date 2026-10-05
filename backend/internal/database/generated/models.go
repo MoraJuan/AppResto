@@ -43,6 +43,16 @@ type Auditorium struct {
 	Fecha      pgtype.Timestamptz
 }
 
+type CategoriaProducto struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	Nombre        string
+	Orden         int32
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
 type Comercio struct {
 	ID            pgtype.UUID
 	Nombre        string
@@ -60,6 +70,30 @@ type MiembroComercio struct {
 	ComercioID    pgtype.UUID
 	UsuarioID     pgtype.UUID
 	Rol           string
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type OfertaSucursal struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	VarianteID    pgtype.UUID
+	Precio        pgtype.Numeric
+	Disponible    bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type Producto struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	CategoriaID   pgtype.UUID
+	Nombre        string
+	Descripcion   pgtype.Text
+	Tipo          string
+	ImagenRef     pgtype.Text
 	Activo        bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
@@ -102,6 +136,19 @@ type Usuario struct {
 	Email         string
 	PasswordHash  string
 	Estado        string
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type VarianteProducto struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	ProductoID    pgtype.UUID
+	Nombre        string
+	Sku           pgtype.Text
+	Unidad        string
+	ControlaStock bool
+	Activo        bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
 }

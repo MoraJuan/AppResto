@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { docker, tools } from './docker'
-import { apiContainer, apiOrigin, employeeEmail, nginxOrigin, origin, otherOwnerEmail, ownerEmail, password, webContainer } from './fixtures'
+import { catalogOwnerEmail, catalogEmployeeEmail, apiContainer, apiOrigin, employeeEmail, nginxOrigin, origin, otherOwnerEmail, ownerEmail, password, webContainer } from './fixtures'
 
 type Trade = { comercio_id: string; sucursal_id: string }
 function createTrade(name: string, slug: string, email: string, person: string) {
@@ -18,8 +18,9 @@ export default async function setup() {
   const a = createTrade('Resto Web Uno', 'resto-web-uno', ownerEmail, 'Propietario Web')
   const b = createTrade('Resto Web Dos', 'resto-web-dos', ownerEmail, 'Propietario Web')
   const other = createTrade('Resto Ajeno', 'resto-web-ajeno', otherOwnerEmail, 'Otro propietario')
+  const catalog = createTrade('Resto Catalogo', 'resto-catalogo', catalogOwnerEmail, 'Propietario Catalogo')
   mkdirSync(resolve('test-results'), { recursive: true })
-  writeFileSync(resolve('test-results/fixtures.json'), JSON.stringify({ a, b, other }))
+  writeFileSync(resolve('test-results/fixtures.json'), JSON.stringify({ a, b, other, catalog }))
   docker(['compose', 'build', 'api'])
   docker(['run', '--detach', '--rm', '--name', apiContainer, '--network', 'app-resto_default', '--publish', '127.0.0.1:18080:8080',
     '--env', 'DATABASE_URL=postgres://app_resto_app:integration_app_password@postgres-test:5432/app_resto_test?sslmode=disable',
@@ -40,6 +41,15 @@ export default async function setup() {
     const employee = await fetch(`${apiOrigin}/api/v1/comercios/${a.comercio_id}/miembros`, { method: 'POST', headers, body: JSON.stringify({ email: employeeEmail, nombre: 'Empleado Web', password, rol: 'mozo' }) })
     if (!employee.ok) throw new Error('Could not create test employee')
     await fetch(`${apiOrigin}/api/v1/auth/logout`, { method: 'POST', headers })
+    const catalogLogin = await fetch(`${apiOrigin}/api/v1/auth/login`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: catalogOwnerEmail, password }) })
+    if (!catalogLogin.ok) throw new Error('Could not authenticate catalog fixture owner')
+    const catalogCookie = catalogLogin.headers.getSetCookie()[0].split(';')[0]
+    const catalogSession = await catalogLogin.json() as { csrf_token: string }
+    const catalogHeaders = { Origin: origin, Cookie: catalogCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': catalogSession.csrf_token }
+    const catalogEmployee = await fetch(`${apiOrigin}/api/v1/comercios/${catalog.comercio_id}/miembros`, { method: 'POST', headers: catalogHeaders, body: JSON.stringify({ email: catalogEmployeeEmail, nombre: 'Empleado Catalogo', password, rol: 'mozo' }) })
+    if (!catalogEmployee.ok) throw new Error('Could not create catalog fixture employee')
+    await fetch(`${apiOrigin}/api/v1/auth/logout`, { method: 'POST', headers: catalogHeaders })
+
     docker(['compose', 'build', 'web'])
     docker(['run', '--detach', '--rm', '--name', webContainer, '--network', 'app-resto_default', '--publish', '127.0.0.1:5175:8080', '--env', `API_UPSTREAM=${apiContainer}:8080`, 'app-resto-web'])
   } catch (error) {

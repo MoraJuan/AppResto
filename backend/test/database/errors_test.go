@@ -1,4 +1,6 @@
-package database
+package database_test
+
+import . "app-resto/backend/internal/database"
 
 import (
 	"errors"

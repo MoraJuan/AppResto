@@ -1,4 +1,6 @@
-package platform
+package platform_test
+
+import . "app-resto/backend/internal/platform"
 
 import (
 	"app-resto/backend/internal/security"

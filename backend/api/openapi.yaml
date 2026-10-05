@@ -1,8 +1,8 @@
 openapi: "3.0.3"
 info:
   title: "App Resto"
-  version: "0.4.0"
-  description: "Organización y acceso. Cookie revocable. Escrituras requieren Origin autorizado y, excepto login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy."
+  version: "0.5.0"
+  description: "Organización, acceso y catálogo por sucursal. Cookie revocable. Escrituras requieren Origin autorizado y, excepto login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy."
 servers:
   -
     url: "http://localhost:8080"
@@ -682,6 +682,414 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PlatformStateChange'
+  /api/v1/comercios/{comercio_id}/categorias:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    get:
+      operationId: catalogListCategory
+      summary: Consultar catálogo compartido del comercio
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogCategory'
+    post:
+      operationId: catalogCreateCategory
+      summary: Crear y auditar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogCategory'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCategoryCreate'
+  /api/v1/comercios/{comercio_id}/categorias/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: catalogUpdateCategory
+      summary: Editar o desactivar sin borrar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogCategory'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCategoryPatch'
+  /api/v1/comercios/{comercio_id}/productos:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    get:
+      operationId: catalogListProduct
+      summary: Consultar catálogo compartido del comercio
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogProductWithVariants'
+    post:
+      operationId: catalogCreateProduct
+      summary: Crear y auditar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogProduct'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogProductCreate'
+  /api/v1/comercios/{comercio_id}/productos/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: catalogUpdateProduct
+      summary: Editar o desactivar sin borrar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogProduct'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogProductPatch'
+  /api/v1/comercios/{comercio_id}/productos/{producto_id}/variantes:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: producto_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: catalogCreateVariant
+      summary: Agregar presentación al producto compartido
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogVariant'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogVariantCreate'
+  /api/v1/comercios/{comercio_id}/variantes/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: catalogUpdateVariant
+      summary: Editar presentación; conservar una activa por producto activo
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogVariant'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogVariantPatch'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/catalogo:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: branchCatalog
+      summary: 'Espacio gastron?mico: sucursal activa y catálogo con ofertas locales'
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchCatalog'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ofertas:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: branchOffers
+      summary: Precios y disponibilidad efectiva de la sucursal activa
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogOfferEffective'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ofertas/{variante_id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: variante_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    put:
+      operationId: branchSaveOffer
+      summary: Crear o actualizar oferta local sin duplicarla; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogOffer'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogOfferInput'
 components:
   securitySchemes:
     platformCookie:
@@ -1212,3 +1620,346 @@ components:
         - "rol"
       additionalProperties: false
       description: "Nuevo usuario: requiere nombre y password. Existente: omitir ambos; enviarlos devuelve 409 sin modificar sus datos. No envía invitaciones."
+    CatalogCategoryCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        orden:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+        activo:
+          type: boolean
+          default: true
+      required:
+      - nombre
+    CatalogCategoryPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        orden:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+        activo:
+          type: boolean
+          default: true
+    CatalogCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        orden:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+        activo:
+          type: boolean
+          default: true
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - comercio_id
+      - nombre
+      - orden
+      - activo
+      - creado_en
+      - actualizado_en
+    CatalogProductCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        categoria_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 1000
+        tipo:
+          type: string
+          enum:
+          - elaborado
+          - reventa
+        activo:
+          type: boolean
+          default: true
+      required:
+      - categoria_id
+      - nombre
+      - tipo
+    CatalogProductPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        categoria_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 1000
+        tipo:
+          type: string
+          enum:
+          - elaborado
+          - reventa
+        activo:
+          type: boolean
+          default: true
+    CatalogProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        categoria_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 1000
+        tipo:
+          type: string
+          enum:
+          - elaborado
+          - reventa
+        activo:
+          type: boolean
+          default: true
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - comercio_id
+      - categoria_id
+      - nombre
+      - descripcion
+      - tipo
+      - activo
+      - creado_en
+      - actualizado_en
+    CatalogVariantCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sku:
+          type: string
+          nullable: true
+          maxLength: 80
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 30
+        activo:
+          type: boolean
+          default: true
+      required:
+      - nombre
+      - unidad
+    CatalogVariantPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sku:
+          type: string
+          nullable: true
+          maxLength: 80
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 30
+        activo:
+          type: boolean
+          default: true
+    CatalogVariant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sku:
+          type: string
+          nullable: true
+          maxLength: 80
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 30
+        activo:
+          type: boolean
+          default: true
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+        producto_id:
+          type: string
+          format: uuid
+        controla_stock:
+          type: boolean
+          enum:
+          - false
+      required:
+      - id
+      - comercio_id
+      - nombre
+      - sku
+      - unidad
+      - activo
+      - creado_en
+      - actualizado_en
+      - producto_id
+      - controla_stock
+    CatalogProductWithVariants:
+      allOf:
+      - $ref: '#/components/schemas/CatalogProduct'
+      - type: object
+        properties:
+          variantes:
+            type: array
+            items:
+              $ref: '#/components/schemas/CatalogVariant'
+        required:
+        - variantes
+    CatalogOfferInput:
+      type: object
+      additionalProperties: false
+      properties:
+        precio:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+          description: Decimal exacto positivo; cero no permitido. Hasta 15 dígitos enteros
+            y 4 decimales.
+        disponible:
+          type: boolean
+      required:
+      - precio
+      - disponible
+    CatalogOffer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        sucursal_id:
+          type: string
+          format: uuid
+        variante_id:
+          type: string
+          format: uuid
+        precio:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+          description: Decimal exacto positivo; cero no permitido. Hasta 15 dígitos enteros
+            y 4 decimales.
+        disponible:
+          type: boolean
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - comercio_id
+      - sucursal_id
+      - variante_id
+      - precio
+      - disponible
+    CatalogOfferEffective:
+      allOf:
+      - $ref: '#/components/schemas/CatalogOffer'
+      - type: object
+        properties:
+          disponibilidad_efectiva:
+            type: boolean
+        required:
+        - disponibilidad_efectiva
+    BranchCatalog:
+      type: object
+      properties:
+        sucursal:
+          $ref: '#/components/schemas/Sucursal'
+        categorias:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCategory'
+        productos:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogProductWithVariants'
+        ofertas:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogOfferEffective'
+      required:
+      - sucursal
+      - categorias
+      - productos
+      - ofertas

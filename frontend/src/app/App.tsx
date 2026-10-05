@@ -1,4 +1,5 @@
-import { Brand } from '../shared/ui/Brand'
+import { BranchWorkspace } from '../features/catalog/BranchWorkspace'
+import { Breadcrumbs, WorkspaceSidebar } from '../shared/ui/WorkspaceNavigation'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -28,16 +29,16 @@ function Shell() {
   const commerce = session?.comercios.find(item => location.pathname.startsWith(`/comercios/${item.id}/`))
   useEffect(() => { main.current?.focus(); setError('') }, [location.pathname])
   const exit = async () => { setBusy(true); setError(''); try { await logout() } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) } }
-  return <div className="app-shell"><a href="#main" className="skip-link">Ir al contenido</a>
-    <aside className="sidebar"><Link className="brand" to="/comercios"><Brand /></Link><p className="sidebar-label">ADMINISTRACIÓN</p>
+  return <div className="app-shell administration-workspace"><a href="#main" className="skip-link">Ir al contenido</a>
+    <WorkspaceSidebar>
       <nav aria-label="Navegación principal"><NavLink to="/comercios" end>Mis comercios</NavLink>{commerce && <>
         <NavLink to={`/comercios/${commerce.id}/sucursales`}>Sucursales</NavLink>
         <NavLink to={`/comercios/${commerce.id}/datos`}>Datos del comercio</NavLink>
         {commerce.rol === 'propietario' && <NavLink to={`/comercios/${commerce.id}/empleados`}>Empleados</NavLink>}
       </>}</nav><div className="sidebar-foot"><span className="small">Organización y acceso</span><span className="small muted">App Resto</span></div>
-    </aside>
-    <div className="workspace"><header className="topbar"><div><span className="small muted">{commerce ? 'COMERCIO ACTUAL' : 'TU ESPACIO'}</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
-      <main id="main" ref={main} tabIndex={-1} className="main-content">{error && <ErrorNotice message={error} />}<Outlet /></main>
+    </WorkspaceSidebar>
+    <div className="workspace"><header className="topbar"><div><span className="small muted">ADMINISTRACIÓN</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
+      <main id="main" ref={main} tabIndex={-1} className="main-content"><Breadcrumbs><Link to="/comercios">Mis comercios</Link>{commerce && <><span aria-hidden="true">/</span><Link to={`/comercios/${commerce.id}/sucursales`}>{commerce.nombre}</Link><span aria-hidden="true">/</span><span aria-current="page">{location.pathname.endsWith('/datos') ? 'Datos del comercio' : location.pathname.endsWith('/empleados') ? 'Empleados' : 'Sucursales'}</span></>}</Breadcrumbs>{error && <ErrorNotice message={error} />}<Outlet /></main>
     </div>
   </div>
 }
@@ -55,7 +56,7 @@ export function App() {
   if (status === 'checking') return <main className="boot-state"><Loading label="Comprobando tu sesión…" /></main>
   if (status === 'error') return <main className="boot-state"><ErrorNotice message={message} retry={() => { void refresh() }} /></main>
   if (status === 'anonymous') return <LoginPage />
-  return <Routes><Route element={<Shell />}>
+  return <Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route index element={<BranchWorkspace />} /></Route><Route element={<Shell />}>
     <Route path="/comercios" element={<CommercePicker />} />
     <Route path="/comercios/:commerceId" element={<CommerceBoundary />}>
       <Route index element={<Navigate to="sucursales" replace />} />

@@ -12,6 +12,7 @@ import (
 
 	"app-resto/backend/internal/apperror"
 	"app-resto/backend/internal/auth"
+	"app-resto/backend/internal/catalog"
 	"app-resto/backend/internal/config"
 	"app-resto/backend/internal/organization"
 	"app-resto/backend/internal/security"
@@ -22,6 +23,7 @@ const cookieName = "resto_session"
 type business struct {
 	auth         *auth.Service
 	organization *organization.Service
+	catalog      *catalog.Service
 	cfg          config.Config
 	log          *slog.Logger
 }
@@ -31,9 +33,15 @@ type scope struct {
 }
 type operation func(context.Context, *organization.Operation, scope, http.ResponseWriter, *http.Request) (any, int, error)
 
-func Business(authentication *auth.Service, org *organization.Service, cfg config.Config, logger *slog.Logger) http.Handler {
+func Business(authentication *auth.Service, org *organization.Service, cfg config.Config, logger *slog.Logger, catalogs ...*catalog.Service) http.Handler {
 	s := &business{auth: authentication, organization: org, cfg: cfg, log: logger}
+	if len(catalogs) > 0 {
+		s.catalog = catalogs[0]
+	}
 	mux := http.NewServeMux()
+	if s.catalog != nil {
+		s.catalogRoutes(mux)
+	}
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/session", s.protected(false, s.sessionInfo))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)

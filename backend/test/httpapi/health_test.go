@@ -1,4 +1,6 @@
-package httpapi
+package httpapi_test
+
+import . "app-resto/backend/internal/httpapi"
 
 import (
 	"context"

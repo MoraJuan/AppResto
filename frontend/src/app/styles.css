@@ -205,3 +205,72 @@ dialog::backdrop { background: #0f172ae0; opacity: .6; }
 @media(max-width:600px) { .platform-form-grid { grid-template-columns:1fr;gap:0; } .platform-form { padding:20px; } .platform-filters > div { min-width:100%; } }
 
 .platform-commerce-card > .badge { position:static;margin-bottom:16px; }
+
+/* Branch catalog: restaurant workspace, using the existing visual system. */
+.branch-enter { margin-bottom: 12px; }
+.catalog-tabs, .catalog-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+.catalog-filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; margin: 24px 0; }
+.catalog-filters > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.catalog-filters label { font-size: .85rem; font-weight: 600; }
+.catalog-filters input, .catalog-filters select { width: 100%; min-height: 44px; border: 1px solid var(--control-line); border-radius: 8px; padding: 10px 12px; background: var(--surface); color: var(--secondary); }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,380px),1fr)); gap: 20px; }
+.catalog-product { min-width: 0; }
+.catalog-product-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.catalog-product-heading h2, .catalog-product-heading .eyebrow { overflow-wrap: anywhere; }
+.catalog-product-heading .badge { flex-shrink: 0; }
+.catalog-variants { margin: 16px 0 20px; }
+.catalog-variant { border-top: 1px solid var(--line); padding: 16px 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; }
+.catalog-variant > div:first-child, .catalog-offer { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.catalog-offer { text-align: right; }
+.catalog-variant .catalog-actions { grid-column: 1/-1; margin: 0; }
+.catalog-status { font-size: .8rem; color: var(--muted); }
+.catalog-status.available { color: #166534; }
+.catalog-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.catalog-fieldset textarea { width: 100%; min-height: 90px; resize: vertical; font: inherit; padding: 12px; border: 1px solid var(--control-line); border-radius: 8px; }
+.catalog-fieldset .checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.catalog-fieldset .checkbox input { width: 20px; min-height: 20px; }
+@media(max-width: 700px) { .catalog-filters { grid-template-columns: 1fr; } .catalog-product { padding: 20px; } .catalog-offer { max-width: 155px; } .catalog-actions .button { flex: 1 1 160px; } }
+
+/* Administration and restaurant software have distinct, stable navigation. */
+.administration-workspace, .branch-workspace { grid-template-columns: 264px minmax(0, 1fr); }
+.workspace-sidebar { padding: 24px 16px; }
+.sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.workspace-sidebar .brand { margin: 0 8px 28px; }
+.workspace-menu { display: flex; flex: 1; flex-direction: column; }
+.menu-toggle { display: none; }
+.navigation-group { display: flex; flex-direction: column; gap: 4px; }
+.navigation-group + .navigation-group { margin-top: 18px; }
+.navigation-group .navigation-group { margin-top: 0; }
+.navigation-group .sidebar-label { margin: 0 12px 6px; }
+.software-sidebar { --navigation-ink: #020617; background: var(--primary); color: var(--navigation-ink); border-color: var(--primary-ink); }
+.software-sidebar .sidebar-label, .software-sidebar nav a { color: var(--navigation-ink); }
+.software-sidebar nav a { display: block; font-weight: 600; }
+.software-sidebar nav a:hover { background: var(--primary-soft); }
+.software-sidebar nav a.active { background: var(--surface); color: var(--navigation-ink); box-shadow: 0 2px 6px #0f172a18; }
+.software-sidebar :focus-visible { outline-color: var(--navigation-ink); }
+.future-module:disabled { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--navigation-ink); opacity: 1; cursor: not-allowed; text-align: left; font-size: .88rem; }
+.future-label { font-size: .75rem; padding: 3px 6px; border: 1px solid currentColor; border-radius: 4px; }
+.software-sidebar .sidebar-foot { margin: 24px 0 0; padding: 16px 0 0; border-top: 1px solid var(--navigation-ink); }
+.software-sidebar .sidebar-foot a { padding: 12px; font-size: .88rem; font-weight: 600; }
+.context-link { font-size: .82rem; color: var(--primary-ink); text-decoration: underline; min-height: 44px; display: flex; align-items: center; width: fit-content; }
+.breadcrumbs { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 24px; font-size: .8rem; color: var(--muted); }
+.breadcrumbs a { padding: 4px 0; min-height: 44px; display: inline-flex; align-items: center; color: var(--primary-ink); text-decoration: underline; }
+.breadcrumbs a:hover { background: transparent; }
+.breadcrumbs [aria-current="page"] { font-weight: 600; color: var(--secondary); }
+.administration-workspace .page-heading, .branch-workspace .page-heading { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.administration-workspace .list-toolbar, .branch-workspace .catalog-filters { padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.branch-workspace .catalog-filters input, .branch-workspace .catalog-filters select { margin-bottom: 0; }
+.catalog-column-labels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; font-size: .75rem; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; margin-top: 20px; }
+.catalog-column-labels span:last-child { text-align: right; }
+.catalog-variants { margin-top: 8px; }
+@media (max-width: 800px) {
+  .workspace-sidebar .sidebar-heading .brand { margin: 0; }
+  .workspace-sidebar > .sidebar-label { display: block; margin: 12px 0 0; }
+  .menu-toggle { display: inline-flex; }
+  .workspace-menu { display: none; margin-top: 20px; }
+  .workspace-menu.expanded { display: flex; }
+  .workspace-menu nav { flex-direction: column; }
+  .workspace-menu .sidebar-label, .workspace-menu .sidebar-foot { display: flex; }
+  .workspace-menu .sidebar-foot { padding-top: 20px; }
+  .breadcrumbs { flex-direction: row; }
+}

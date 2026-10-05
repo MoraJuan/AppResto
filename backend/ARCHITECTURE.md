@@ -55,7 +55,15 @@ No crear módulos vacíos, repositorios genéricos ni una carpeta de utilidades 
 
 ## Verificación
 
-Desde la raíz, usar los comandos Docker del README para `go test -race`, `go vet` e integración. La suite HTTP está en `internal/httpapi/integration_test.go`; exige la base aislada de pruebas antes de resetear migraciones. No ejecutar dos suites de integración sobre esa base al mismo tiempo.
+Desde la raíz, usar los comandos Docker del README para `go test -race`, `go vet` e integración. Las suites HTTP están en `test/httpapi/`; exigen la base aislada de pruebas antes de resetear migraciones. No ejecutar dos suites de integración sobre esa base al mismo tiempo.
+
+## Catálogo y sucursal operativa
+
+`internal/catalog` contiene casos de uso y contratos de persistencia sin dependencias de HTTP ni pgx. `catalog/postgres` adapta consultas sqlc y reutiliza las capacidades de autorización y auditoría de organización en la misma transacción. `bootstrap` conecta el servicio al router de negocio. El contrato OpenAPI incorpora catálogo y ofertas, además de un snapshot del catálogo de una sucursal activa.
+
+La migración `00004_catalogo.sql` agrega cuatro tablas, FK compuestas, RLS y permisos de actualización limitados a campos editables. Una política adicional permite al encargado insertar únicamente auditorías del catálogo, sin ampliar sus permisos de organización. El bloqueo asesor por comercio serializa las escrituras del catálogo; una restricción diferida comprueba que cada producto activo conserve al menos una variante activa al confirmar la transacción. El alta de producto, primera variante y ambas auditorías es atómica.
+
+La base es compartida. Categorías, productos y variantes son del comercio; las ofertas son de la sucursal. Los endpoints locales comprueban sucursal activa y pertenencia. Precios `numeric(19,4)` se envían como texto, nunca como `float`. `controla_stock` permanece en false hasta implementar stock; no se exponen imágenes ni operaciones gastronómicas futuras.
 
 ## Plataforma SaaS
 
