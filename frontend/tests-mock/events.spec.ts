@@ -98,6 +98,7 @@ test('invalidar recursos conserva el borrador del diálogo abierto', async ({ pa
 })
 
 test('acceso de empleado usa una clave nueva cuando el usuario cambia el payload', async ({ page }) => {
+ await page.route('**/eventos?*', route => route.fulfill({ json: { eventos: [], cursor: '0', recargar: false, hay_mas: false } }))
  const attempts: { key: string | undefined; body: string | null }[] = []
  let posts = 0
  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/catalogo`, route => route.fulfill({ json: catalog }))

@@ -7,12 +7,14 @@ const session = (role = 'propietario') => ({ csrf_token: 'csrf', usuario: { id: 
 const branch = { id: branchId, comercio_id: commerceId, nombre: 'Principal', direccion: null, zona_horaria: 'America/Argentina/Buenos_Aires', corte_dia_operativo: '00:00', activo: true }
 const catalog = { sucursal: branch, categorias: [{ id: 'cat1', nombre: 'Platos', orden: 1, activo: true }], productos: [{ id: 'prod1', categoria_id: 'cat1', nombre: 'Empanada', descripcion: null, tipo: 'elaborado', activo: true, variantes: [{ id: 'var1', producto_id: 'prod1', nombre: 'Unidad', sku: null, unidad: 'unidad', activo: true, controla_stock: false }] }], ofertas: [{ id: 'offer1', variante_id: 'var1', precio: '1200.00', disponible: true, disponibilidad_efectiva: true }] }
 const emptyOrder = { id: 'order1', numero: 42, canal: 'salon', estado: 'abierto', mesa_id: 'table1', version: 1, total: '0.0000', items: [], nombre_contacto: null, telefono_contacto: null, observaciones: null }
-const table = { id: 'table1', numero: 4, capacidad: 4, estado_servicio: 'habilitada', activo: true, ocupacion: null }
+const table = { id: 'table1', numero: 4, capacidad: 4, estado_servicio: 'habilitada', activo: true, salon_id: 'salon1', nombre: null, x: 0, y: 0, ocupada: false, pedido_abierto_id: null, ocupacion: null }
+const salon = { id: 'salon1', nombre: 'Principal', orden: 1, activo: true, version_plano: 1, mesas: [table] }
 
 async function setup(page: Page, role = 'propietario') {
   await page.route('**/api/v1/auth/session', route => route.fulfill({ json: session(role) }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/catalogo`, route => route.fulfill({ json: catalog }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/mesas`, route => route.fulfill({ json: [table] }))
+  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/salones`, route => route.fulfill({ json: [salon] }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/eventos*`, route => route.fulfill({ json: { eventos: [], cursor: '1', recargar: false, hay_mas: false } }))
   await page.goto(`${base}?vista=categorias&filtro=activo`)
   await expect(page.getByRole('heading', { name: 'Catálogo de la sucursal' })).toBeVisible()
@@ -42,8 +44,8 @@ test('layout de sucursal conserva query y flujo pedido mantiene idempotencia, ve
   })
   await page.getByRole('link', { name: 'Mesas', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`${branchId}/mesas\\?vista=categorias&filtro=activo`))
-  await expect(page.getByRole('heading', { name: '4', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Pedidos', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Mesa 4, Ocupada/ })).toBeVisible()
+  await page.goto(`${base}/pedidos?vista=categorias&filtro=activo`)
   await expect(page).toHaveURL(new RegExp(`${branchId}/pedidos\\?vista=categorias&filtro=activo`))
 
   await page.getByRole('button', { name: 'Nuevo pedido' }).click()
@@ -83,44 +85,30 @@ test('cocina puede consultar pedidos pero no crear, editar mesas ni modificar í
   await setup(page, 'cocina')
   await page.getByRole('link', { name: 'Mesas', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Nueva mesa' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Pedidos', exact: true }).click()
+  await page.goto(`${base}/pedidos`)
   await expect(page.getByRole('button', { name: 'Nuevo pedido' })).toHaveCount(0)
 })
 
-test('propietario administra mesas, conserva ocupación como bloqueo y envía clave de idempotencia', async ({ page }) => {
+test('propietario posiciona mesas en el plano y guarda la versión', async ({ page }) => {
   await setup(page)
-  const occupiedTable = { id: 'table2', numero: 5, capacidad: 2, estado_servicio: 'habilitada', activo: true, ocupacion: { pedido_id: 'order-open', numero: 43 } }
-  let rows = [table, occupiedTable]
-  let createHeaders: Record<string, string> | undefined
-  let createBody: Record<string, unknown> | undefined
-  let patchHeaders: Record<string, string> | undefined
-  let patchBody: Record<string, unknown> | undefined
-  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/mesas`, async route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: rows })
-    createHeaders = route.request().headers(); createBody = route.request().postDataJSON()
-    const created = { id: 'table3', ...createBody }
-    rows = [...rows, created as typeof table]
-    return route.fulfill({ status: 201, json: created })
+  let currentSalon = salon
+  let floorBody: Record<string, unknown> | undefined
+  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/salones`, async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [currentSalon] })
+    return route.fulfill({ json: currentSalon })
   })
-  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/mesas/table1`, async route => {
-    patchHeaders = route.request().headers(); patchBody = route.request().postDataJSON()
-    return route.fulfill({ json: { ...table, ...patchBody } })
+  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/salones/salon1/plano`, async route => {
+    floorBody = route.request().postDataJSON()
+    currentSalon = { ...salon, version_plano: 2, mesas: [{ ...table, x: 1, y: 0 }] }
+    return route.fulfill({ json: [currentSalon] })
   })
-  await page.getByRole('link', { name: 'Mesas', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Mesa ocupada' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Nueva mesa' }).click()
-  await page.getByLabel('Número').fill('8')
-  await page.getByLabel('Capacidad').fill('3')
-  await page.getByRole('button', { name: 'Crear mesa' }).click()
-  await expect(page.getByRole('heading', { name: '8', exact: true })).toBeVisible()
-  expect(createHeaders?.['idempotency-key']).toBeTruthy()
-  expect(createBody).toEqual({ numero: 8, capacidad: 3, estado_servicio: 'habilitada', activo: true })
-  const original = page.getByRole('article').filter({ has: page.getByRole('heading', { name: '4', exact: true }) })
-  await original.getByRole('button', { name: 'Editar mesa' }).click()
-  await page.getByLabel('Capacidad').fill('6')
-  await page.getByRole('button', { name: 'Guardar cambios' }).click()
-  expect(patchHeaders?.['idempotency-key']).toBeTruthy()
-  expect(patchBody).toEqual({ numero: 4, capacidad: 6, estado_servicio: 'habilitada', activo: true })
+  await page.goto(`${base}/configuracion-mesas`)
+  await page.getByRole('group', { name: 'Mesa 4, posición 1, 1' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('group', { name: 'Mesa 4, posición 2, 1' })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar distribución' }).click()
+  expect(floorBody).toEqual({ version_esperada: 1, mesas: [{ id: 'table1', x: 1, y: 0 }] })
+  await expect(page.getByText('Plano 2')).toBeVisible()
 })
 
 test('pedido de retiro no solicita mesa y su cancelación requiere un motivo y versión', async ({ page }) => {

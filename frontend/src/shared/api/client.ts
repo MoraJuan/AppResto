@@ -39,7 +39,7 @@ export const { request, setCsrfToken, sessionExpiredEvent, accessChangedEvent } 
 
 type PendingMutation = { key: string; body: string }
 const pendingMutations = new Map<string, PendingMutation>()
-async function idempotent<T>(identity: string, path: string, body: unknown, method: 'POST' | 'PATCH') {
+async function idempotent<T>(identity: string, path: string, body: unknown, method: 'POST' | 'PATCH' | 'PUT') {
   const serialized = JSON.stringify(body)
   const current = pendingMutations.get(identity)
   const pending = current?.body === serialized ? current : { key: crypto.randomUUID(), body: serialized }
@@ -55,5 +55,6 @@ async function idempotent<T>(identity: string, path: string, body: unknown, meth
 }
 export const idempotentRequest = <T>(identity: string, path: string, body: unknown) => idempotent<T>(identity, path, body, 'POST')
 export const idempotentPatch = <T>(identity: string, path: string, body: unknown) => idempotent<T>(identity, path, body, 'PATCH')
+export const idempotentPut = <T>(identity: string, path: string, body: unknown) => idempotent<T>(identity, path, body, 'PUT')
 
 export function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'No pudimos completar la solicitud.' }

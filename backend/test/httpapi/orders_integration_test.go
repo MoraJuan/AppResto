@@ -289,5 +289,206 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	// A competing tenant context cannot create an order for this commerce through the service.
 	otherClient := login(t, h, "orders-other@example.test")
 	status(t, request(h, otherClient, "GET", branch+"/pedidos", nil, false), 403)
+	testDiningFlow(t, h, ap, c, branch, variant)
 	_ = winning
+}
+
+func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, branch, variant string) {
+	t.Helper()
+	createdSalon := requestKey(h, c, "POST", branch+"/salones", map[string]any{"nombre": "Terraza", "orden": 2}, "flow-salon")
+	status(t, createdSalon, 201)
+	salon := objectID(t, createdSalon)
+	tableResult := requestKey(h, c, "POST", branch+"/mesas", map[string]any{"numero": 90, "capacidad": 4, "salon_id": salon, "nombre": nil, "x": 0, "y": 0, "estado_servicio": "habilitada"}, "flow-table")
+	status(t, tableResult, 201)
+	table := objectID(t, tableResult)
+	status(t, requestKey(h, c, "PUT", branch+"/salones/"+salon+"/plano", map[string]any{"version_esperada": 1, "mesas": []map[string]any{{"id": table, "x": 6, "y": 3}}}, "flow-layout"), 200)
+	var salons []struct {
+		ID      string `json:"id"`
+		Version int64  `json:"version_plano"`
+		Tables  []struct {
+			ID string `json:"id"`
+			X  int    `json:"x"`
+			Y  int    `json:"y"`
+		} `json:"mesas"`
+	}
+	res := request(h, c, "GET", branch+"/salones", nil, false)
+	status(t, res, 200)
+	if e := json.Unmarshal(res.body, &salons); e != nil {
+		t.Fatal(e)
+	}
+	found := false
+	for _, s := range salons {
+		if s.ID == salon && s.Version == 2 && len(s.Tables) == 1 && s.Tables[0].ID == table && s.Tables[0].X == 6 && s.Tables[0].Y == 3 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("salon plan did not persist after reload: %s", res.body)
+	}
+	open := requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "salon", "mesa_id": table, "comensales": 3, "camarero_id": nil}, "flow-open")
+	status(t, open, 201)
+	var order struct {
+		ID      string `json:"id"`
+		Version int64  `json:"version"`
+		Total   string `json:"total_confirmado"`
+		Draft   string `json:"subtotal_borrador"`
+		Rounds  []struct {
+			ID    string `json:"id"`
+			State string `json:"estado"`
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		} `json:"rondas"`
+	}
+	if e := json.Unmarshal(open.body, &order); e != nil || order.ID == "" {
+		t.Fatalf("order open response: %s err=%v", open.body, e)
+	}
+	saveDraft := func(version int64, quantity string, key string) result {
+		t.Helper()
+		return requestKey(h, c, "PUT", branch+"/pedidos/"+order.ID+"/borrador", map[string]any{"version_esperada": version, "items": []map[string]any{{"variante_id": variant, "cantidad": quantity}}}, key)
+	}
+	draft := saveDraft(order.Version, "1", "flow-draft-one")
+	status(t, draft, 200)
+	if e := json.Unmarshal(draft.body, &order); e != nil || order.Version != 2 || order.Draft != "1.00" || order.Total != "0.00" {
+		t.Fatalf("unexpected persisted draft: %s err=%v", draft.body, e)
+	}
+	first := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/confirmar", map[string]any{"version_esperada": order.Version}, "flow-confirm-one")
+	status(t, first, 200)
+	replay := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/confirmar", map[string]any{"version_esperada": order.Version}, "flow-confirm-one")
+	status(t, replay, 200)
+	if string(first.body) != string(replay.body) {
+		t.Fatal("round confirmation replay changed its response")
+	}
+	if e := json.Unmarshal(first.body, &order); e != nil || order.Version != 3 || order.Total != "1.00" || len(order.Rounds) != 1 || order.Rounds[0].State != "confirmada" {
+		t.Fatalf("first confirmed round incorrect: %s err=%v", first.body, e)
+	}
+	secondDraft := saveDraft(order.Version, "2", "flow-draft-two")
+	status(t, secondDraft, 200)
+	if e := json.Unmarshal(secondDraft.body, &order); e != nil || order.Version != 4 || order.Draft != "2.00" {
+		t.Fatalf("second draft incorrect: %s err=%v", secondDraft.body, e)
+	}
+	second := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/confirmar", map[string]any{"version_esperada": order.Version}, "flow-confirm-two")
+	status(t, second, 200)
+	if e := json.Unmarshal(second.body, &order); e != nil || order.Version != 5 || order.Total != "3.00" || len(order.Rounds) != 2 {
+		t.Fatalf("second round confirmation incorrect: %s err=%v", second.body, e)
+	}
+	commands := request(h, c, "GET", branch+"/comandas", nil, false)
+	status(t, commands, 200)
+	var cmdRows []struct {
+		ID    string `json:"id"`
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if e := json.Unmarshal(commands.body, &cmdRows); e != nil || len(cmdRows) != 2 {
+		t.Fatalf("expected two digital commands: %s err=%v", commands.body, e)
+	}
+	var all []map[string]json.RawMessage
+	if e := json.Unmarshal(commands.body, &all); e != nil {
+		t.Fatal(e)
+	}
+	var commandID, itemID string
+	if e := json.Unmarshal(all[0]["id"], &commandID); e != nil {
+		t.Fatal(e)
+	}
+	var firstItems []struct {
+		ID string `json:"id"`
+	}
+	if e := json.Unmarshal(all[0]["items"], &firstItems); e != nil || len(firstItems) != 1 {
+		t.Fatalf("command has no items: %s err=%v", commands.body, e)
+	}
+	itemID = firstItems[0].ID
+	for i, state := range []string{"en_preparacion", "listo", "entregado"} {
+		k := fmt.Sprintf("flow-kitchen-%d", i)
+		updated := requestKey(h, c, "PATCH", branch+"/comandas/"+commandID+"/items/"+itemID, map[string]any{"estado_cocina": state, "version_esperada": order.Version}, k)
+		status(t, updated, 200)
+		if e := json.Unmarshal(updated.body, &order); e != nil {
+			t.Fatal(e)
+		}
+	}
+	status(t, requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/solicitar-cuenta", map[string]any{"version_esperada": order.Version}, "flow-request-account"), 200)
+	var latest struct {
+		Version int64 `json:"version"`
+	}
+	detail := request(h, c, "GET", branch+"/pedidos/"+order.ID, nil, false)
+	status(t, detail, 200)
+	if e := json.Unmarshal(detail.body, &latest); e != nil {
+		t.Fatal(e)
+	}
+	accountResult := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/cuenta/confirmar", map[string]any{"version_esperada": latest.Version}, "flow-account")
+	status(t, accountResult, 200)
+	cashMissing := request(h, c, "GET", branch+"/caja/actual", nil, false)
+	status(t, cashMissing, 200)
+	if strings.TrimSpace(string(cashMissing.body)) != "null" {
+		t.Fatalf("expected no active cash session, got %s", cashMissing.body)
+	}
+	cashOpen := requestKey(h, c, "POST", branch+"/caja/abrir", map[string]any{"saldo_inicial": "100.00"}, "flow-cash-open")
+	status(t, cashOpen, 201)
+	var confirmed struct {
+		Pedido struct {
+			Version int64 `json:"version"`
+		} `json:"pedido"`
+		Cuenta struct {
+			ID string `json:"id"`
+			Saldo string `json:"saldo"`
+		} `json:"cuenta"`
+	}
+	if e := json.Unmarshal(accountResult.body, &confirmed); e != nil || confirmed.Pedido.Version == 0 {
+		t.Fatalf("account response: %s err=%v", accountResult.body, e)
+	}
+	partial := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": confirmed.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.50"}, {"medio": "debito", "importe": "1.00"}}, "cerrar": false}, "flow-payment-partial")
+	status(t, partial, 200)
+	var paid struct {
+		Pedido struct {
+			Version int64  `json:"version"`
+			State   string `json:"estado"`
+			Pagado  string `json:"pagado"`
+			Saldo   string `json:"saldo"`
+		} `json:"pedido"`
+		Cuenta struct {
+			Saldo string `json:"saldo"`
+		} `json:"cuenta"`
+		Payments []any `json:"pagos"`
+	}
+	if e := json.Unmarshal(partial.body, &paid); e != nil || paid.Pedido.Version == 0 || paid.Cuenta.Saldo != "1.00" || paid.Pedido.Pagado != "2.00" || paid.Pedido.Saldo != "1.00" || len(paid.Payments) != 2 {
+		t.Fatalf("partial payment response: %s err=%v", partial.body, e)
+	}
+	over := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio": "credito", "importe": "2.00"}}, "cerrar": true}, "flow-payment-overpay")
+	status(t, over, 409)
+	closeBody := map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.00"}}, "cerrar": true}
+	closed := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", closeBody, "flow-payment-close")
+	status(t, closed, 200)
+	again := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", closeBody, "flow-payment-close")
+	status(t, again, 200)
+	var firstReplay,secondReplay struct{Payments []struct{ID string `json:"id"`} `json:"pagos"`}
+	if e:=json.Unmarshal(closed.body,&firstReplay);e!=nil{t.Fatal(e)};if e:=json.Unmarshal(again.body,&secondReplay);e!=nil{t.Fatal(e)}
+	if len(firstReplay.Payments)!=1||len(secondReplay.Payments)!=1||firstReplay.Payments[0].ID!=secondReplay.Payments[0].ID{t.Fatal("payment idempotency replay did not return the original payment")}
+	if n:=scalar(t,ap,"SELECT count(*) FROM pago WHERE cuenta_id=$1::uuid",confirmed.Cuenta.ID);n!=3{t.Fatalf("payment replay duplicated a cash movement: %d payments",n)}
+	tables := request(h, c, "GET", branch+"/mesas", nil, false)
+	status(t, tables, 200)
+	var tableRows []struct {
+		ID       string `json:"id"`
+		Occupied bool   `json:"ocupada"`
+	}
+	if e := json.Unmarshal(tables.body, &tableRows); e != nil {
+		t.Fatal(e)
+	}
+	for _, row := range tableRows {
+		if row.ID == table && row.Occupied {
+			t.Fatal("paid and closed order still occupies its table")
+		}
+	}
+	var cash struct {
+		Version  int64  `json:"version"`
+		Expected string `json:"efectivo_esperado"`
+	}
+	active := request(h, c, "GET", branch+"/caja/actual", nil, false)
+	status(t, active, 200)
+	if e := json.Unmarshal(active.body, &cash); e != nil || cash.Version != 1 || cash.Expected != "102.00" {
+		t.Fatalf("cash movement total mismatch: %s err=%v", active.body, e)
+	}
+	status(t, requestKey(h, c, "POST", branch+"/caja/cerrar", map[string]any{"efectivo_declarado": "102.00", "version_esperada": cash.Version}, "flow-cash-close"), 200)
+	if n := scalar(t, ap, "SELECT count(*) FROM comanda c JOIN pedido p ON p.id=c.pedido_id WHERE p.id=$1", order.ID); n != 2 {
+		t.Fatalf("round replays created duplicate commands: %d", n)
+	}
 }

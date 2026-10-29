@@ -19,6 +19,7 @@ export default async function setup() {
   const a = createTrade('Resto Web Uno', 'resto-web-uno', ownerEmail, 'Propietario Web')
   const b = createTrade('Resto Web Dos', 'resto-web-dos', ownerEmail, 'Propietario Web')
   const other = createTrade('Resto Ajeno', 'resto-web-ajeno', otherOwnerEmail, 'Otro propietario')
+  const service = createTrade('Resto Servicio', 'resto-servicio', 'service-web@example.test', 'Responsable Servicio')
   const catalog = createTrade('Resto Catalogo', 'resto-catalogo', catalogOwnerEmail, 'Propietario Catalogo')
   const catalogOwner2 = createTrade('Resto Auxiliar Dos', 'resto-auxiliar-dos', catalogOwnerEmail2, 'Propietario Catalogo Dos')
   const catalogOwner3 = createTrade('Resto Auxiliar Tres', 'resto-auxiliar-tres', catalogOwnerEmail3, 'Propietario Catalogo Tres')
@@ -27,7 +28,7 @@ export default async function setup() {
     docker(['compose', 'exec', '-T', 'postgres-test', 'psql', '-U', 'test_admin', '-d', 'app_resto_test', '-v', 'ON_ERROR_STOP=1', '-c', sql])
   }
   mkdirSync(resolve('test-results'), { recursive: true })
-  writeFileSync(resolve('test-results/fixtures.json'), JSON.stringify({ a, b, other, catalog }))
+  writeFileSync(resolve('test-results/fixtures.json'), JSON.stringify({ a, b, other, catalog, service }))
   docker(['compose', 'build', 'api'])
   docker(['run', '--detach', '--rm', '--name', apiContainer, '--network', 'app-resto_default', '--publish', '127.0.0.1:18080:8080',
     '--env', 'DATABASE_URL=postgres://app_resto_app:integration_app_password@postgres-test:5432/app_resto_test?sslmode=disable',

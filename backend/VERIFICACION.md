@@ -124,3 +124,13 @@ Backend y frontend integrados en func-v1. La suite Go con RUN_INTEGRATION=1 y -r
 Playwright real: 14/16 aprobaron inicialmente; se corrigieron expectativas de navegacion y formato de dinero/snapshot. Las seis pruebas de catalogo volvieron a pasar y las dos restantes (navegacion escritorio/movil y circuito S02) aprobaron en repeticion dirigida. Todas las 16 pruebas quedaron verificadas, sin fallos pendientes. El circuito S02 comprobo mesa, pedido vacio, cantidad fraccionaria, edicion, anulacion con motivo, cancelacion y liberacion. La suite mock aprobo 10/10.
 
 No se aplicaron migraciones ni fixtures en desarrollo. Para habilitar esta version localmente se requiere aplicar 00006 y reconstruir API/web. Cocina y cobros siguen fuera del alcance S02.
+
+## Flujo operativo desplegado - 2026-10-29
+
+Migracion 00007: salones/plano, atencion con comensales, rondas/borrador, comandas digitales, cuenta, pagos y caja minima. Backend validado con RUN_INTEGRATION=1 go test -race -count=1 ./... y go vet ./...; sqlc regenerado.
+
+Playwright real: 16 regresiones aprobaron en la corrida completa; el flujo nuevo aprobo en repeticion dirigida tras corregir contrato de fecha de comanda, formulario de caja sin sesion y saldo de pedido tras pagos. El caso recorre salon/mesa/posicion persistente, recarga, apertura, dos rondas, cocina, caja, pago parcial combinado, pago restante y mesa libre. Los 17 casos quedan verificados. Pruebas simuladas: 11 aprobaron juntas y el caso de empleados aprobo aislado tras interceptar eventos para no consultar la API real. Total 12 casos verificados.
+
+API/web locales reconstruidos y saludables, HTTP 200 en localhost:5173, bundle con configuracion-mesas, Nueva ronda y cocina. Migracion aplicada en desarrollo hasta version7, sin fixtures sinteticos en esa base. PostgreSQL de pruebas detenido.
+
+Impresion fisica, pasarelas, descuentos avanzados, stock, gastos y reportes siguen fuera de esta entrega. La devolucion/reembolso de dinero y la precuenta/ticket imprimible requieren completar sus pantallas; no se presentan como entregados por esta verificacion.

@@ -16,7 +16,9 @@ Interfaz web en React, Vite y TypeScript para organización, acceso y operación
 - Mesas y pedidos por sucursal: listado de pedidos con filtros accesibles por estado y canal; creación de salón, mostrador y retiro; edición de datos e ítems, anulación y cancelación con motivo, versión e idempotencia. Cocina puede consultar, pero no crear ni editar; solo propietario y encargado pueden cancelar o anular. La API aplica la autorización.
 - Cambios de pedido conservan el borrador si el servidor responde conflicto (409); la recarga explícita permite revisar la versión actualizada.
 
-La pantalla de cocina, caja, reportes y stock siguen pendientes. Tampoco hay carga de imágenes. El alta inicial de comercio y propietario se realiza desde plataforma o con el comando administrativo del README principal. Esta interfaz no implementa registro público, recuperación de contraseña ni envío de invitaciones.
+Salones y Mesas permite configurar el plano por sucursal y atender desde un panel lateral: comensales, búsqueda de productos, borrador persistido y confirmación de rondas independientes. Cocina muestra comandas digitales y sus estados. Caja permite abrir una sesión; Cobros confirma la cuenta y registra pagos parciales/combinados, liberando la mesa al cerrar con saldo cero. Los registros y permisos se validan en el servidor.
+
+Gastos, reportes y stock siguen pendientes. Tampoco hay carga de imágenes, impresoras integradas ni pasarelas de pago. El alta inicial de comercio y propietario se realiza desde plataforma o con el comando administrativo del README principal. Esta interfaz no implementa registro público, recuperación de contraseña ni envío de invitaciones.
 
 ## Ejecutar con Docker
 

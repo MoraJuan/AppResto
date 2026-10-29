@@ -21,6 +21,7 @@ function BranchesWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const [search, setSearch] = useState('')
   const [success, setSuccess] = useState('')
   const owner = commerce.rol === 'propietario'
+  const canConfigureService = owner || commerce.rol === 'encargado'
   const branches = resource.data?.filter(branch => branch.nombre.toLocaleLowerCase('es').includes(search.toLocaleLowerCase('es'))) ?? []
   return <section><div className="page-heading"><div><span className="eyebrow">ORGANIZACIÓN</span><h1>Sucursales</h1><p className="muted">{owner ? 'Administrá los locales de tu comercio.' : 'Consultá los locales disponibles para tu equipo.'}</p></div>{owner && <button className="button primary" onClick={() => { setSuccess(''); setForm('new') }}>Nueva sucursal</button>}</div>
     {success && <div className="notice success" role="status">{success}</div>}
@@ -30,6 +31,7 @@ function BranchesWorkspace({ commerce }: { commerce: CommerceAccess }) {
       <div className="branch-card-top"><span className="branch-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><Status active={branch.activo} /></div><h2>{branch.nombre}</h2><p className="branch-address">{branch.direccion || 'Dirección sin informar'}</p>
       <dl className="branch-details"><div><dt>Zona horaria</dt><dd>{branch.zona_horaria}</dd></div><div><dt>Corte del día operativo</dt><dd>{branch.corte_dia_operativo}</dd></div></dl>
       {branch.activo && <Link className="button primary full branch-enter" to={{ pathname: `/comercios/${commerce.id}/sucursales/${branch.id}`, search: location.search }}>Abrir software</Link>}
+      {canConfigureService && branch.activo && <Link className="button secondary full" to={{ pathname: `/comercios/${commerce.id}/sucursales/${branch.id}/configuracion-mesas`, search: location.search }}>Salones y mesas</Link>}
       {owner && <button className="button secondary full" onClick={() => { setSuccess(''); setForm(branch) }} aria-label={`Editar sucursal ${branch.nombre}`}>Editar sucursal</button>}
     </article>)}</div> : <div className="empty-state"><h2>{search ? 'No encontramos esa sucursal' : 'Todavía no hay sucursales disponibles'}</h2><p>{search ? 'Probá con otro nombre.' : owner ? 'Creá una sucursal para organizar tu comercio.' : 'El propietario puede revisar la disponibilidad de los locales.'}</p></div>)}
     {form && <BranchForm commerceId={commerce.id} branch={form === 'new' ? undefined : form} onClose={() => setForm(null)} onSaved={() => { setSuccess(form === 'new' ? 'Sucursal creada.' : 'Sucursal actualizada.'); setForm(null); resource.reload() }} />}

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -50,6 +51,12 @@ func conflict(n int64) error {
 	}
 	return nil
 }
+func conflictOnMissing(err error, message string) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return apperror.New(apperror.Conflict, message)
+	}
+	return database.ApplicationError(err)
+}
 func (r *Repository) Tables(ctx context.Context, c, b string) (json.RawMessage, error) {
 	v, e := r.q.Mesas(ctx, db.MesasParams{ComercioID: id(c), SucursalID: id(b)})
 	if e != nil {
@@ -57,16 +64,125 @@ func (r *Repository) Tables(ctx context.Context, c, b string) (json.RawMessage, 
 	}
 	return marshal(v)
 }
+func (r *Repository) Salons(ctx context.Context, c, b string) (json.RawMessage, error) {
+	v, e := r.q.Salones(ctx, db.SalonesParams{ComercioID: id(c), SucursalID: id(b)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return marshal(v)
+}
+func (r *Repository) CreateSalon(ctx context.Context, c, b, key, name string, order int) (json.RawMessage, error) {
+	v, e := r.q.CrearSalon(ctx, db.CrearSalonParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), Nombre: name, Orden: int32(order)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return v, nil
+}
+func (r *Repository) UpdateSalon(ctx context.Context, c, b, key string, name *string, order *int, active *bool) (json.RawMessage, error) {
+	v, e := r.q.ActualizarSalon(ctx, db.ActualizarSalonParams{Nombre: security.Text(name), Orden: optInt(order), Activo: optBool(active), ComercioID: id(c), SucursalID: id(b), ID: id(key)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return v, nil
+}
+func (r *Repository) SaveLayout(ctx context.Context, c, b, key string, version int64, mesas []byte) (int64, error) {
+	n, e := r.q.GuardarPlano(ctx, db.GuardarPlanoParams{ComercioID: id(c), SucursalID: id(b), SalonID: id(key), VersionEsperada: version, Mesas: mesas})
+	return n, database.ApplicationError(e)
+}
+func (r *Repository) SaveDraft(ctx context.Context, c, b, pedido, actor string, version int64, items []byte) (int64, error) {
+	n, e := r.q.GuardarBorrador(ctx, db.GuardarBorradorParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido), ActorID: id(actor), VersionEsperada: version, Items: items})
+	return n, database.ApplicationError(e)
+}
+func (r *Repository) ValidateDraftPrices(ctx context.Context, c, b, pedido string) (bool, error) {
+	v, e := r.q.ValidarPreciosBorrador(ctx, db.ValidarPreciosBorradorParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido)})
+	return v, database.ApplicationError(e)
+}
+func (r *Repository) ConfirmRound(ctx context.Context, c, b, pedido, actor string, version int64) (json.RawMessage, error) {
+	v, e := r.q.ConfirmarRonda(ctx, db.ConfirmarRondaParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido), ActorID: id(actor), VersionEsperada: version})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return v, nil
+}
+func (r *Repository) RequestAccount(ctx context.Context, c, b, pedido string, version int64) (int64, error) {
+	n, e := r.q.SolicitarCuenta(ctx, db.SolicitarCuentaParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido), VersionEsperada: version})
+	return n, database.ApplicationError(e)
+}
+func (r *Repository) KitchenCommands(ctx context.Context, c, b string, state *string) (json.RawMessage, error) {
+	v, e := r.q.Comandas(ctx, db.ComandasParams{ComercioID: id(c), SucursalID: id(b), EstadoCocina: security.Text(state)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return marshal(v)
+}
+func (r *Repository) KitchenOrderID(ctx context.Context, c, b, command string) (string, error) {
+	v, e := r.q.PedidoComanda(ctx, db.PedidoComandaParams{ComercioID: id(c), SucursalID: id(b), ComandaID: id(command)})
+	if e != nil {
+		return "", database.ApplicationError(e)
+	}
+	return security.String(v), nil
+}
+func (r *Repository) UpdateKitchenState(ctx context.Context, c, b, command, item string, version int64, state string) (int64, error) {
+	n, e := r.q.ActualizarEstadoCocina(ctx, db.ActualizarEstadoCocinaParams{EstadoCocina: state, ComercioID: id(c), SucursalID: id(b), ComandaID: id(command), ItemID: id(item), VersionEsperada: version})
+	return n, database.ApplicationError(e)
+}
+func (r *Repository) CurrentCash(ctx context.Context, c, b string) (json.RawMessage, error) {
+	v, e := r.q.CajaActual(ctx, db.CajaActualParams{ComercioID: id(c), SucursalID: id(b)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return marshal(v)
+}
+func (r *Repository) OpenCash(ctx context.Context, c, b, key, actor, initial string) (json.RawMessage, error) {
+	v, e := r.q.AbrirCaja(ctx, db.AbrirCajaParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), ActorID: id(actor), SaldoInicial: initial})
+	if e != nil {
+		return nil, conflictOnMissing(e, "Ya hay una caja abierta o no existe una caja habilitada")
+	}
+	return v, nil
+}
+func (r *Repository) CloseCash(ctx context.Context, c, b, sid, actor, declared string, version int64) (int64, error) {
+	n, e := r.q.CerrarCaja(ctx, db.CerrarCajaParams{ComercioID: id(c), SucursalID: id(b), SesionID: id(sid), ActorID: id(actor), EfectivoDeclarado: declared, VersionEsperada: version})
+	return n, database.ApplicationError(e)
+}
+func (r *Repository) ConfirmAccount(ctx context.Context, c, b, pedido, account string, version int64) (json.RawMessage, error) {
+	v, e := r.q.ConfirmarCuenta(ctx, db.ConfirmarCuentaParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido), VersionEsperada: version, ID: id(account)})
+	if e != nil {
+		return nil, conflictOnMissing(e, "El pedido cambió, conserva un borrador o ya tiene una cuenta")
+	}
+	return v, nil
+}
+func (r *Repository) AccountSummary(ctx context.Context, c, b, pedido string) (json.RawMessage, error) {
+	v, e := r.q.ResumenCuenta(ctx, db.ResumenCuentaParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return v, nil
+}
+func (r *Repository) ProcessPayments(ctx context.Context, c, b, pedido, actor string, version int64, payments []byte, closeOrder bool) (json.RawMessage, error) {
+	v, e := r.q.RegistrarPagos(ctx, db.RegistrarPagosParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido), ActorID: id(actor), VersionEsperada: version, Pagos: payments, Cerrar: closeOrder})
+	if e != nil {
+		return nil, conflictOnMissing(e, "El saldo cambió, el pago supera la cuenta o falta una caja abierta")
+	}
+	return v, nil
+}
 func (r *Repository) Table(ctx context.Context, c, b, key string) (json.RawMessage, error) {
 	v, e := r.q.ObtenerMesa(ctx, db.ObtenerMesaParams{ComercioID: id(c), SucursalID: id(b), ID: id(key)})
 	return v, database.ApplicationError(e)
 }
-func (r *Repository) CreateTable(ctx context.Context, c, b, key string, number, capacity int, state string, active bool) (json.RawMessage, error) {
-	v, e := r.q.CrearMesa(ctx, db.CrearMesaParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), Numero: int32(number), Capacidad: int32(capacity), EstadoServicio: state, Activo: active})
+func (r *Repository) CreateTable(ctx context.Context, c, b, key string, number, capacity int, state string, active bool, salon, name *string, x, y int) (json.RawMessage, error) {
+	var sid pgtype.UUID
+	if salon != nil {
+		sid = id(*salon)
+	}
+	v, e := r.q.CrearMesa(ctx, db.CrearMesaParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), Numero: int32(number), Capacidad: int32(capacity), EstadoServicio: state, Activo: active, SalonID: sid, Nombre: security.Text(name), X: int32(x), Y: int32(y)})
 	return v, database.ApplicationError(e)
 }
-func (r *Repository) UpdateTable(ctx context.Context, c, b, key string, number *int, capacity *int, state *string, active *bool) (json.RawMessage, error) {
-	v, e := r.q.ActualizarMesa(ctx, db.ActualizarMesaParams{Numero: optInt(number), Capacidad: optInt(capacity), EstadoServicio: security.Text(state), Activo: optBool(active), ComercioID: id(c), SucursalID: id(b), ID: id(key)})
+func (r *Repository) UpdateTable(ctx context.Context, c, b, key string, number *int, capacity *int, state *string, active *bool, salon, name *string, x, y *int) (json.RawMessage, error) {
+	var sid pgtype.UUID
+	if salon != nil {
+		sid = id(*salon)
+	}
+	v, e := r.q.ActualizarMesa(ctx, db.ActualizarMesaParams{Numero: optInt(number), Capacidad: optInt(capacity), EstadoServicio: security.Text(state), Activo: optBool(active), SalonID: sid, SetNombre: name != nil, Nombre: security.Text(name), X: optInt(x), Y: optInt(y), ComercioID: id(c), SucursalID: id(b), ID: id(key)})
 	return v, database.ApplicationError(e)
 }
 func optInt(v *int) pgtype.Int4 {
@@ -85,12 +201,16 @@ func (r *Repository) NextNumber(ctx context.Context, c, b string) (int64, error)
 	v, e := r.q.SiguienteNumeroPedido(ctx, db.SiguienteNumeroPedidoParams{ComercioID: id(c), SucursalID: id(b)})
 	return v, database.ApplicationError(e)
 }
-func (r *Repository) CreateOrder(ctx context.Context, c, b, key, actor string, n int64, channel string, table, name, phone, notes *string) (string, error) {
+func (r *Repository) CreateOrder(ctx context.Context, c, b, key, actor string, n int64, channel string, table, name, phone, notes *string, people int, waiter *string) (string, error) {
 	var mesa pgtype.UUID
 	if table != nil {
 		mesa = id(*table)
 	}
-	v, e := r.q.CrearPedido(ctx, db.CrearPedidoParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), MesaID: mesa, ActorID: id(actor), Numero: n, Canal: channel, NombreContacto: security.Text(name), TelefonoContacto: security.Text(phone), Observaciones: security.Text(notes)})
+	var wid pgtype.UUID
+	if waiter != nil {
+		wid = id(*waiter)
+	}
+	v, e := r.q.CrearPedido(ctx, db.CrearPedidoParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), MesaID: mesa, ActorID: id(actor), Numero: n, Canal: channel, NombreContacto: security.Text(name), TelefonoContacto: security.Text(phone), Observaciones: security.Text(notes), Comensales: int32(people), CamareroID: wid})
 	if e != nil {
 		return "", database.ApplicationError(e)
 	}

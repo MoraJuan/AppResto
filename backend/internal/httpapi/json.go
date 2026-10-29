@@ -22,15 +22,21 @@ func decode(w http.ResponseWriter, r *http.Request, target any) error {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(payload))
 	allowed := make(map[string]bool)
+	nullableName := false
 	typ := reflect.TypeOf(target).Elem()
 	for i := 0; i < typ.NumField(); i++ {
-		allowed[strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]] = true
+		field := typ.Field(i)
+		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		allowed[name] = true
+		if name == "nombre" && field.Type.Kind() == reflect.Pointer {
+			nullableName = true
+		}
 	}
 	for name, value := range fields {
 		if !allowed[name] {
 			return invalid("Campos no permitidos")
 		}
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) && name != "direccion" && name != "razon_social" && name != "cuit" && name != "mesa_id" && name != "nombre_contacto" && name != "telefono_contacto" && name != "observaciones" {
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) && !(name == "nombre" && nullableName) && name != "direccion" && name != "razon_social" && name != "cuit" && name != "mesa_id" && name != "camarero_id" && name != "nombre_contacto" && name != "telefono_contacto" && name != "observaciones" {
 			return invalid("El campo no admite null")
 		}
 	}

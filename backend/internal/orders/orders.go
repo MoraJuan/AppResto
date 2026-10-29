@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"regexp"
 	"strings"
 
@@ -20,11 +21,28 @@ type Repository interface {
 	idempotency.Store
 	BranchActive(context.Context, string, string) (bool, error)
 	Tables(context.Context, string, string) (json.RawMessage, error)
+	Salons(context.Context, string, string) (json.RawMessage, error)
+	CreateSalon(context.Context, string, string, string, string, int) (json.RawMessage, error)
+	UpdateSalon(context.Context, string, string, string, *string, *int, *bool) (json.RawMessage, error)
+	SaveLayout(context.Context, string, string, string, int64, []byte) (int64, error)
+	SaveDraft(context.Context, string, string, string, string, int64, []byte) (int64, error)
+	ValidateDraftPrices(context.Context, string, string, string) (bool, error)
+	ConfirmRound(context.Context, string, string, string, string, int64) (json.RawMessage, error)
+	RequestAccount(context.Context, string, string, string, int64) (int64, error)
+	KitchenCommands(context.Context, string, string, *string) (json.RawMessage, error)
+	UpdateKitchenState(context.Context, string, string, string, string, int64, string) (int64, error)
+	KitchenOrderID(context.Context, string, string, string) (string, error)
+	CurrentCash(context.Context, string, string) (json.RawMessage, error)
+	OpenCash(context.Context, string, string, string, string, string) (json.RawMessage, error)
+	CloseCash(context.Context, string, string, string, string, string, int64) (int64, error)
+	ConfirmAccount(context.Context, string, string, string, string, int64) (json.RawMessage, error)
+	AccountSummary(context.Context, string, string, string) (json.RawMessage, error)
+	ProcessPayments(context.Context, string, string, string, string, int64, []byte, bool) (json.RawMessage, error)
 	Table(context.Context, string, string, string) (json.RawMessage, error)
-	CreateTable(context.Context, string, string, string, int, int, string, bool) (json.RawMessage, error)
-	UpdateTable(context.Context, string, string, string, *int, *int, *string, *bool) (json.RawMessage, error)
+	CreateTable(context.Context, string, string, string, int, int, string, bool, *string, *string, int, int) (json.RawMessage, error)
+	UpdateTable(context.Context, string, string, string, *int, *int, *string, *bool, *string, *string, *int, *int) (json.RawMessage, error)
 	NextNumber(context.Context, string, string) (int64, error)
-	CreateOrder(context.Context, string, string, string, string, int64, string, *string, *string, *string, *string) (string, error)
+	CreateOrder(context.Context, string, string, string, string, int64, string, *string, *string, *string, *string, int, *string) (string, error)
 	Order(context.Context, string, string, string) (json.RawMessage, error)
 	Orders(context.Context, string, string, *string, *string, *string) (json.RawMessage, error)
 	UpdateOrder(context.Context, string, string, string, int64, organization.TextChange, organization.TextChange, organization.TextChange) error
@@ -95,6 +113,14 @@ func normalizeChange(v organization.TextChange) organization.TextChange {
 	v.Value = normalizeText(v.Value)
 	return v
 }
+func jsonFieldTrue(raw json.RawMessage, key string) (bool, bool) {
+	var v map[string]any
+	if json.Unmarshal(raw, &v) != nil {
+		return false, false
+	}
+	b, ok := v[key].(bool)
+	return b, ok
+}
 func (o *Operation) RequireTableAdmin() error {
 	if o.actor.Rol != "propietario" && o.actor.Rol != "encargado" {
 		return denied()
@@ -115,20 +141,285 @@ func (o *Operation) RequireRead() error {
 	}
 	return denied()
 }
+func (o *Operation) RequireCashier() error {
+	if o.actor.Rol != "propietario" && o.actor.Rol != "encargado" && o.actor.Rol != "cajero" {
+		return denied()
+	}
+	return nil
+}
 func (o *Operation) Tables(ctx context.Context) (json.RawMessage, error) {
 	if e := o.RequireRead(); e != nil {
 		return nil, e
 	}
 	return o.repo.Tables(ctx, o.commerce, o.branch)
 }
-func (o *Operation) CreateTable(ctx context.Context, id string, number, capacity int, state string, active bool) (json.RawMessage, error) {
+func (o *Operation) Salons(ctx context.Context) (json.RawMessage, error) {
+	if e := o.RequireRead(); e != nil {
+		return nil, e
+	}
+	return o.repo.Salons(ctx, o.commerce, o.branch)
+}
+func (o *Operation) CreateSalon(ctx context.Context, id, name string, order int) (json.RawMessage, error) {
 	if e := o.RequireTableAdmin(); e != nil {
 		return nil, e
 	}
-	if !security.ValidID(id) || number < 1 || capacity < 1 || capacity > 1000 || state != "habilitada" && state != "limpieza" && state != "fuera_servicio" {
+	name = strings.TrimSpace(name)
+	if !security.ValidID(id) || len(name) < 1 || len(name) > 120 || order < 0 || order > 100000 {
+		return nil, invalid("Datos de salón inválidos")
+	}
+	v, e := o.repo.CreateSalon(ctx, o.commerce, o.branch, id, name, order)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, id, "salon.crear", "salon", nil, v, ""); e != nil {
+		return nil, e
+	}
+	return v, nil
+}
+func (o *Operation) UpdateSalon(ctx context.Context, id string, name *string, order *int, active *bool) (json.RawMessage, error) {
+	if e := o.RequireTableAdmin(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(id) || name == nil && order == nil && active == nil {
+		return nil, invalid("Cambio de salón inválido")
+	}
+	if name != nil {
+		*name = strings.TrimSpace(*name)
+		if len(*name) < 1 || len(*name) > 120 {
+			return nil, invalid("Nombre de salón inválido")
+		}
+	}
+	if order != nil && (*order < 0 || *order > 100000) {
+		return nil, invalid("Orden de salón inválido")
+	}
+	before, e := o.repo.Salons(ctx, o.commerce, o.branch)
+	if e != nil {
+		return nil, e
+	}
+	v, e := o.repo.UpdateSalon(ctx, o.commerce, o.branch, id, name, order, active)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, id, "salon.actualizar", "salon", before, v, ""); e != nil {
+		return nil, e
+	}
+	return v, nil
+}
+
+type LayoutTable struct {
+	ID string `json:"id"`
+	X  int    `json:"x"`
+	Y  int    `json:"y"`
+}
+type DraftItem struct {
+	ID        string  `json:"id"`
+	VariantID string  `json:"variante_id"`
+	Quantity  string  `json:"cantidad"`
+	Notes     *string `json:"observaciones,omitempty"`
+}
+
+func (o *Operation) SaveDraft(ctx context.Context, pedido string, version int64, items []DraftItem) (json.RawMessage, error) {
+	if e := o.RequireOrderWrite(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(pedido) || version < 1 || len(items) > 500 {
+		return nil, invalid("Borrador inválido")
+	}
+	seen := map[string]bool{}
+	for i := range items {
+		if !security.ValidID(items[i].ID) || !security.ValidID(items[i].VariantID) || !validQty(items[i].Quantity) || seen[items[i].ID] || !optionalText(items[i].Notes, 500) {
+			return nil, invalid("Ítem de borrador inválido")
+		}
+		seen[items[i].ID] = true
+		items[i].Notes = normalizeText(items[i].Notes)
+	}
+	body, e := json.Marshal(items)
+	if e != nil {
+		return nil, e
+	}
+	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	n, e := o.repo.SaveDraft(ctx, o.commerce, o.branch, pedido, o.actor.ID, version, body)
+	if e != nil {
+		return nil, e
+	}
+	if n != int64(len(items)) {
+		return nil, apperror.New(apperror.Invalid, "Algún producto no está disponible en esta sucursal")
+	}
+	after, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, pedido, "pedido.borrador.guardar", "pedido", before, after, ""); e != nil {
+		return nil, e
+	}
+	return after, nil
+}
+func (o *Operation) ConfirmRound(ctx context.Context, pedido string, version int64) (json.RawMessage, error) {
+	if e := o.RequireOrderWrite(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(pedido) || version < 1 {
+		return nil, invalid("Pedido o versión inválidos")
+	}
+	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	changed, e := o.repo.ValidateDraftPrices(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if changed {
+		return nil, apperror.New(apperror.Conflict, "Cambió el precio de un producto del borrador; revisá el total antes de confirmar")
+	}
+	cmd, e := o.repo.ConfirmRound(ctx, o.commerce, o.branch, pedido, o.actor.ID, version)
+	if e != nil {
+		return nil, e
+	}
+	after, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, pedido, "pedido.ronda.confirmar", "pedido", before, after, ""); e != nil {
+		return nil, e
+	}
+	var x struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(cmd, &x)
+	if x.ID != "" {
+		if e = o.audit(ctx, x.ID, "comanda.crear", "comanda", nil, cmd, ""); e != nil {
+			return nil, e
+		}
+	}
+	return after, nil
+}
+func (o *Operation) RequestAccount(ctx context.Context, pedido string, version int64) (json.RawMessage, error) {
+	if e := o.RequireOrderWrite(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(pedido) || version < 1 {
+		return nil, invalid("Pedido o versión inválidos")
+	}
+	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	n, e := o.repo.RequestAccount(ctx, o.commerce, o.branch, pedido, version)
+	if e != nil {
+		return nil, e
+	}
+	if n != 1 {
+		return nil, apperror.New(apperror.Conflict, "El pedido cambió o ya tiene cuenta confirmada")
+	}
+	after, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, pedido, "pedido.cuenta.solicitar", "pedido", before, after, ""); e != nil {
+		return nil, e
+	}
+	return after, nil
+}
+func (o *Operation) KitchenCommands(ctx context.Context, state *string) (json.RawMessage, error) {
+	if e := o.RequireRead(); e != nil {
+		return nil, e
+	}
+	return o.repo.KitchenCommands(ctx, o.commerce, o.branch, state)
+}
+func (o *Operation) UpdateKitchenState(ctx context.Context, command, item, state string, version int64) (json.RawMessage, error) {
+	if o.actor.Rol != "cocina" && o.actor.Rol != "propietario" && o.actor.Rol != "encargado" && o.actor.Rol != "mozo" {
+		return nil, denied()
+	}
+	if !security.ValidID(command) || !security.ValidID(item) || version < 1 {
+		return nil, invalid("Comanda, ítem o versión inválidos")
+	}
+	if state != "en_preparacion" && state != "listo" && state != "entregado" {
+		return nil, invalid("Estado de cocina inválido")
+	}
+	if (state == "en_preparacion" || state == "listo") && o.actor.Rol != "cocina" && o.actor.Rol != "propietario" && o.actor.Rol != "encargado" {
+		return nil, denied()
+	}
+	if state == "entregado" && o.actor.Rol == "cocina" {
+		return nil, denied()
+	}
+	pedido, e := o.repo.KitchenOrderID(ctx, o.commerce, o.branch, command)
+	if e != nil {
+		return nil, e
+	}
+	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	n, e := o.repo.UpdateKitchenState(ctx, o.commerce, o.branch, command, item, version, state)
+	if e != nil {
+		return nil, e
+	}
+	if n != 1 {
+		return nil, apperror.New(apperror.Conflict, "El pedido o el estado de cocina cambió")
+	}
+	after, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, item, "pedido.item.cocina.estado", "item_pedido", before, after, ""); e != nil {
+		return nil, e
+	}
+	return after, nil
+}
+
+func (o *Operation) SaveLayout(ctx context.Context, id string, version int64, tables []LayoutTable) (json.RawMessage, error) {
+	if e := o.RequireTableAdmin(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(id) || version < 1 || len(tables) > 500 {
+		return nil, invalid("Plano inválido")
+	}
+	seenID := map[string]bool{}
+	seenXY := map[[2]int]bool{}
+	for _, t := range tables {
+		if !security.ValidID(t.ID) || t.X < 0 || t.X > 63 || t.Y < 0 || t.Y > 63 || seenID[t.ID] || seenXY[[2]int{t.X, t.Y}] {
+			return nil, invalid("Ubicación de mesa inválida o repetida")
+		}
+		seenID[t.ID] = true
+		seenXY[[2]int{t.X, t.Y}] = true
+	}
+	body, e := json.Marshal(tables)
+	if e != nil {
+		return nil, e
+	}
+	before, e := o.repo.Salons(ctx, o.commerce, o.branch)
+	if e != nil {
+		return nil, e
+	}
+	n, e := o.repo.SaveLayout(ctx, o.commerce, o.branch, id, version, body)
+	if e != nil {
+		return nil, e
+	}
+	if n != int64(len(tables)) {
+		return nil, apperror.New(apperror.Conflict, "El plano cambió o las mesas ya no coinciden")
+	}
+	after, e := o.repo.Salons(ctx, o.commerce, o.branch)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, id, "salon.plano.actualizar", "salon", before, after, ""); e != nil {
+		return nil, e
+	}
+	return after, nil
+}
+func (o *Operation) CreateTable(ctx context.Context, id string, number, capacity int, state string, active bool, salon *string, name *string, x, y int) (json.RawMessage, error) {
+	if e := o.RequireTableAdmin(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(id) || number < 1 || capacity < 1 || capacity > 1000 || state != "habilitada" && state != "limpieza" && state != "fuera_servicio" || x < 0 || x > 63 || y < 0 || y > 63 || salon != nil && !security.ValidID(*salon) || !optionalText(name, 120) {
 		return nil, invalid("Datos de mesa inválidos")
 	}
-	v, e := o.repo.CreateTable(ctx, o.commerce, o.branch, id, number, capacity, state, active)
+	salon, name = normalizeText(salon), normalizeText(name)
+	v, e := o.repo.CreateTable(ctx, o.commerce, o.branch, id, number, capacity, state, active, salon, name, x, y)
 	if e != nil {
 		return nil, e
 	}
@@ -137,21 +428,25 @@ func (o *Operation) CreateTable(ctx context.Context, id string, number, capacity
 	}
 	return v, nil
 }
-func (o *Operation) UpdateTable(ctx context.Context, id string, number *int, capacity *int, state *string, active *bool) (json.RawMessage, error) {
+func (o *Operation) UpdateTable(ctx context.Context, id string, number *int, capacity *int, state *string, active *bool, salon *string, name *string, x, y *int) (json.RawMessage, error) {
 	if e := o.RequireTableAdmin(); e != nil {
 		return nil, e
 	}
-	if !security.ValidID(id) || number == nil && capacity == nil && state == nil && active == nil {
+	if !security.ValidID(id) || number == nil && capacity == nil && state == nil && active == nil && salon == nil && name == nil && x == nil && y == nil {
 		return nil, invalid("Cambio de mesa inválido")
 	}
-	if number != nil && *number < 1 || capacity != nil && (*capacity < 1 || *capacity > 1000) || state != nil && *state != "habilitada" && *state != "limpieza" && *state != "fuera_servicio" {
+	if number != nil && *number < 1 || capacity != nil && (*capacity < 1 || *capacity > 1000) || state != nil && *state != "habilitada" && *state != "limpieza" && *state != "fuera_servicio" || salon != nil && !security.ValidID(*salon) || name != nil && !optionalText(name, 120) || x != nil && (*x < 0 || *x > 63) || y != nil && (*y < 0 || *y > 63) {
 		return nil, invalid("Datos de mesa inválidos")
 	}
 	before, e := o.repo.Table(ctx, o.commerce, o.branch, id)
 	if e != nil {
 		return nil, e
 	}
-	v, e := o.repo.UpdateTable(ctx, o.commerce, o.branch, id, number, capacity, state, active)
+	if b, ok := jsonFieldTrue(before, "ocupada"); ok && b && (salon != nil || active != nil && !*active) {
+		return nil, apperror.New(apperror.Conflict, "No se puede mover ni desactivar una mesa ocupada")
+	}
+	name = normalizeText(name)
+	v, e := o.repo.UpdateTable(ctx, o.commerce, o.branch, id, number, capacity, state, active, salon, name, x, y)
 	if e != nil {
 		return nil, e
 	}
@@ -175,11 +470,11 @@ func (o *Operation) Order(ctx context.Context, id string) (json.RawMessage, erro
 	}
 	return o.repo.Order(ctx, o.commerce, o.branch, id)
 }
-func (o *Operation) CreateOrder(ctx context.Context, id, channel string, table *string, name, phone, notes *string) (json.RawMessage, error) {
+func (o *Operation) CreateOrder(ctx context.Context, id, channel string, table *string, name, phone, notes *string, people int, waiter *string) (json.RawMessage, error) {
 	if e := o.RequireOrderWrite(); e != nil {
 		return nil, e
 	}
-	if !security.ValidID(id) || channel != "salon" && channel != "mostrador" && channel != "retiro" || table != nil && !security.ValidID(*table) || channel == "salon" && table == nil || channel != "salon" && table != nil {
+	if !security.ValidID(id) || channel != "salon" && channel != "mostrador" && channel != "retiro" || table != nil && !security.ValidID(*table) || channel == "salon" && table == nil || channel != "salon" && table != nil || people < 1 || people > 1000 || waiter != nil && !security.ValidID(*waiter) {
 		return nil, invalid("Canal o mesa inválidos")
 	}
 	if !optionalText(name, 120) || !optionalText(phone, 40) || !optionalText(notes, 1000) {
@@ -190,7 +485,7 @@ func (o *Operation) CreateOrder(ctx context.Context, id, channel string, table *
 	if e != nil {
 		return nil, e
 	}
-	order, e := o.repo.CreateOrder(ctx, o.commerce, o.branch, id, o.actor.ID, n, channel, table, name, phone, notes)
+	order, e := o.repo.CreateOrder(ctx, o.commerce, o.branch, id, o.actor.ID, n, channel, table, name, phone, notes, people, waiter)
 	if e != nil {
 		return nil, e
 	}
@@ -229,6 +524,7 @@ func (o *Operation) UpdateOrder(ctx context.Context, id string, version int64, n
 }
 
 var decimalPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,6})?$`)
+var moneyPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,16})(?:\.[0-9]{1,2})?$`)
 
 func validQty(q string) bool { return decimalPattern.MatchString(q) && strings.Trim(q, "0.") != "" }
 func (o *Operation) AddItem(ctx context.Context, pedido, id, variant, quantity string, version int64, notes *string) (json.RawMessage, error) {
@@ -365,4 +661,198 @@ func (o *Operation) audit(ctx context.Context, id, action, entity string, before
 		return e
 	}
 	return o.repo.AuditOrder(ctx, organization.AuditParams{ID: aid, ComercioID: o.commerce, SucursalID: o.branch, ActorID: o.actor.ID, Accion: action, Entidad: entity, EntidadID: id, Antes: before, Despues: after}, reason)
+}
+
+type PaymentInput struct {
+	ID           string  `json:"id"`
+	Medium       string  `json:"medio"`
+	Amount       string  `json:"importe"`
+	CashReceived *string `json:"efectivo_recibido,omitempty"`
+}
+
+func validMoney(v string, positive bool) bool {
+	if !moneyPattern.MatchString(v) {
+		return false
+	}
+	n, ok := new(big.Rat).SetString(v)
+	return ok && (!positive || n.Sign() > 0)
+}
+func moneyAtLeast(a, b string) bool {
+	x, ok := new(big.Rat).SetString(a)
+	if !ok {
+		return false
+	}
+	y, ok := new(big.Rat).SetString(b)
+	return ok && x.Cmp(y) >= 0
+}
+func jsonID(raw []byte, key string) string {
+	var v map[string]any
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	s, _ := v[key].(string)
+	return s
+}
+
+func (o *Operation) CurrentCash(ctx context.Context) (json.RawMessage, error) {
+	if e := o.RequireRead(); e != nil {
+		return nil, e
+	}
+	return o.repo.CurrentCash(ctx, o.commerce, o.branch)
+}
+func (o *Operation) OpenCash(ctx context.Context, id, initial string) (json.RawMessage, error) {
+	if e := o.RequireCashier(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(id) || !validMoney(initial, false) {
+		return nil, invalid("Saldo inicial inválido")
+	}
+	v, e := o.repo.OpenCash(ctx, o.commerce, o.branch, id, o.actor.ID, initial)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, jsonID(v, "id"), "caja.sesion.abrir", "sesion_caja", nil, v, ""); e != nil {
+		return nil, e
+	}
+	return v, nil
+}
+func (o *Operation) CloseCash(ctx context.Context, declared string, version int64) (json.RawMessage, error) {
+	if e := o.RequireCashier(); e != nil {
+		return nil, e
+	}
+	if !validMoney(declared, false) || version < 1 {
+		return nil, invalid("Efectivo declarado o versión inválidos")
+	}
+	before, e := o.repo.CurrentCash(ctx, o.commerce, o.branch)
+	if e != nil {
+		return nil, e
+	}
+	sid := jsonID(before, "sesion_id")
+	if sid == "" {
+		return nil, apperror.New(apperror.Conflict, "No hay una caja abierta")
+	}
+	n, e := o.repo.CloseCash(ctx, o.commerce, o.branch, sid, o.actor.ID, declared, version)
+	if e != nil {
+		return nil, e
+	}
+	if n != 1 {
+		return nil, apperror.New(apperror.Conflict, "La caja cambió o ya está cerrada")
+	}
+	after, e := o.repo.CurrentCash(ctx, o.commerce, o.branch)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, sid, "caja.sesion.cerrar", "sesion_caja", before, after, ""); e != nil {
+		return nil, e
+	}
+	return after, nil
+}
+func (o *Operation) ConfirmAccount(ctx context.Context, pedido string, version int64) (json.RawMessage, error) {
+	if e := o.RequireCashier(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(pedido) || version < 1 {
+		return nil, invalid("Pedido o versión inválidos")
+	}
+	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	accountID, e := security.NewID()
+	if e != nil {
+		return nil, e
+	}
+	account, e := o.repo.ConfirmAccount(ctx, o.commerce, o.branch, pedido, accountID, version)
+	if e != nil {
+		return nil, e
+	}
+	after, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, pedido, "cuenta.confirmar", "pedido", before, after, ""); e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, jsonID(account, "id"), "cuenta.confirmar", "cuenta_venta", nil, account, ""); e != nil {
+		return nil, e
+	}
+	return json.Marshal(map[string]any{"pedido": after, "cuenta": account})
+}
+func (o *Operation) ProcessPayments(ctx context.Context, pedido string, version int64, payments []PaymentInput, closeOrder bool) (json.RawMessage, error) {
+	if e := o.RequireCashier(); e != nil {
+		return nil, e
+	}
+	if !security.ValidID(pedido) || version < 1 || len(payments) > 5 {
+		return nil, invalid("Pedido, versión o medios de pago inválidos")
+	}
+	seen := map[string]bool{}
+	for i := range payments {
+		p := &payments[i]
+		if p.ID == "" {
+			id, e := security.NewID()
+			if e != nil {
+				return nil, e
+			}
+			p.ID = id
+		}
+		if !security.ValidID(p.ID) || seen[p.ID] || !validMoney(p.Amount, true) {
+			return nil, invalid("Importe o identificador de pago inválido")
+		}
+		seen[p.ID] = true
+		switch p.Medium {
+		case "efectivo":
+			if p.CashReceived == nil || !validMoney(*p.CashReceived, false) || !moneyAtLeast(*p.CashReceived, p.Amount) {
+				return nil, invalid("Efectivo recibido debe cubrir el importe")
+			}
+		case "debito", "credito", "transferencia", "billetera":
+			if p.CashReceived != nil {
+				return nil, invalid("El efectivo recibido solo aplica a efectivo")
+			}
+		default:
+			return nil, invalid("Medio de pago inválido")
+		}
+	}
+	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	body, e := json.Marshal(payments)
+	if e != nil {
+		return nil, e
+	}
+	result, e := o.repo.ProcessPayments(ctx, o.commerce, o.branch, pedido, o.actor.ID, version, body, closeOrder)
+	if e != nil {
+		return nil, e
+	}
+	after, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	account, e := o.repo.AccountSummary(ctx, o.commerce, o.branch, pedido)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, pedido, "pedido.pagos.registrar", "pedido", before, after, ""); e != nil {
+		return nil, e
+	}
+	var r struct {
+		Payments json.RawMessage `json:"pagos"`
+	}
+	_ = json.Unmarshal(result, &r)
+	var rows []struct {
+		ID     string `json:"id"`
+		Amount string `json:"importe"`
+	}
+	_ = json.Unmarshal(r.Payments, &rows)
+	for _, p := range rows {
+		snap, _ := json.Marshal(map[string]string{"importe": p.Amount})
+		if e = o.audit(ctx, p.ID, "pago.cobrar", "pago", nil, snap, ""); e != nil {
+			return nil, e
+		}
+	}
+	var summary map[string]any
+	if e = json.Unmarshal(account, &summary); e != nil {
+		return nil, e
+	}
+	return json.Marshal(map[string]any{"pedido": after, "cuenta": summary, "pagos": r.Payments})
 }

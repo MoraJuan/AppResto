@@ -9,6 +9,10 @@ import { CommercePage } from '../features/organization/CommercePage'
 import { BranchesPage } from '../features/organization/BranchesPage'
 import { TablesPage } from '../features/service/TablesPage'
 import { OrdersPage, OrderDetailPage } from '../features/service/OrdersPage'
+import { SalonsPage } from '../features/service/SalonsPage'
+import { KitchenPage } from '../features/service/KitchenPage'
+import { CashPage } from '../features/service/CashPage'
+import { CollectionsPage } from '../features/service/CollectionsPage'
 import { MembersPage } from '../features/organization/MembersPage'
 import { ErrorNotice, Loading } from '../shared/ui/Feedback'
 import { errorMessage } from '../shared/api/client'
@@ -62,7 +66,7 @@ export function App() {
   if (status === 'checking') return <main className="boot-state"><Loading label="Comprobando tu sesión…" /></main>
   if (status === 'error') return <main className="boot-state"><ErrorNotice message={message} retry={() => { void refresh() }} /></main>
   if (status === 'anonymous') return <LoginPage />
-  return <Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /></Route></Route><Route element={<Shell />}>
+  return <Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="mesas/:mesaId" element={<TablesPage />} /><Route path="configuracion-mesas" element={<SalonsPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /><Route path="cocina" element={<KitchenPage />} /><Route path="cobros" element={<CollectionsPage />} /><Route path="caja" element={<CashPage />} /></Route></Route><Route element={<Shell />}>
     <Route path="/comercios" element={<CommercePicker />} />
     <Route path="/comercios/:commerceId" element={<CommerceBoundary />}>
       <Route index element={<Navigate to="sucursales" replace />} />

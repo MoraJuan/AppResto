@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
-import { ownerEmail, password } from './fixtures'
+import { password } from './fixtures'
 
-function fixture() { return JSON.parse(readFileSync('test-results/fixtures.json', 'utf8')) as { a: { comercio_id: string; sucursal_id: string } } }
+function fixture() { const data = JSON.parse(readFileSync('test-results/fixtures.json', 'utf8')) as { service: { comercio_id: string; sucursal_id: string } }; return { a: data.service } }
 async function login(page: Page) {
   await page.goto('/comercios')
-  await page.getByLabel('Correo electrónico', { exact: true }).fill(ownerEmail)
+  await page.getByLabel('Correo electrónico', { exact: true }).fill('service-web@example.test')
   await page.getByLabel('Contraseña', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Tus comercios' })).toBeVisible()
@@ -21,7 +21,7 @@ test('S02 real: mesa, pedido vacío, rondas con versión, anulación y liberaci�
     }
   })
   await login(page)
-  await page.getByRole('link').filter({ hasText: 'resto-web-uno' }).click()
+  await page.getByRole('link').filter({ hasText: 'resto-servicio' }).click()
   await expect(page.getByRole('heading', { name: 'Sucursales', exact: true })).toBeVisible()
   await page.getByRole('article').first().getByRole('link', { name: 'Abrir software' }).click()
   await expect(page.getByRole('heading', { name: 'Catálogo de la sucursal' })).toBeVisible()
@@ -42,12 +42,12 @@ test('S02 real: mesa, pedido vacío, rondas con versión, anulación y liberaci�
   await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Mesas', exact: true }).click()
-  await page.getByRole('button', { name: 'Nueva mesa' }).click()
-  await page.getByLabel('Número').fill('77')
+  await page.getByRole('link', { name: 'Salones y mesas', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar mesa' }).click()
+  await page.getByLabel('Número de mesa').fill('77')
   await page.getByLabel('Capacidad').fill('4')
   await page.getByRole('button', { name: 'Crear mesa' }).click()
-  await expect(page.getByRole('heading', { name: '77', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Editar mesa 77' })).toBeVisible()
   await page.getByRole('link', { name: 'Pedidos', exact: true }).click()
   await page.getByRole('button', { name: 'Nuevo pedido' }).click()
   await page.getByLabel('Mesa').selectOption({ label: 'Mesa 77 · 4 personas' })
@@ -74,7 +74,7 @@ test('S02 real: mesa, pedido vacío, rondas con versión, anulación y liberaci�
   await page.getByRole('button', { name: 'Cancelar pedido', exact: true }).last().click()
   await expect(page.getByText('Pedido cancelado.', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Mesas', exact: true }).click()
-  const mesa = page.getByRole('article').filter({ has: page.getByRole('heading', { name: '77', exact: true }) })
+  const mesa = page.getByRole('link', { name: /Mesa 77.*Libre/ })
   await expect(mesa).toContainText('Libre')
 
   expect(serviceWrites.length).toBeGreaterThanOrEqual(6)

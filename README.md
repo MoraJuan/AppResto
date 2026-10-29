@@ -147,3 +147,9 @@ Las credenciales de `ADMIN_DATABASE_URL` siguen exclusivamente en las herramient
 La sucursal incluye Mesas y Pedidos para salón, mostrador y retiro, con rondas, cantidades fraccionarias, precios históricos, control de versiones, idempotencia y auditoría. Propietario y encargado administran mesas y autorizan anulaciones/cancelaciones con motivo; mozo y cajero cargan y editan consumos. Cocina consulta.
 
 Aplicar la migración 00006 antes de actualizar API/web. En este sprint un pedido sólo termina por cancelación auditada: envío a cocina y cierre comercial con cobros pertenecen a sprints posteriores. Las pruebas usan la base aislada; no aplican migraciones a desarrollo.
+
+## Flujo operativo de salones y mesas
+
+Desde la sucursal: Salones y Mesas configura salones, mesas y posiciones persistentes; Mesas muestra el plano y abre un panel lateral con comensales, contacto y camarero opcional. El catalogo permite armar un borrador guardado en servidor; confirmar crea una ronda/comanda independiente. Cocina registra preparacion y entrega. Caja abre la sesion y Cobros confirma la cuenta y registra pagos parciales o combinados. Con saldo cero se cierra la atencion y se libera la mesa.
+
+La migracion aditiva 00007 conserva las mesas existentes en el salon Principal y los consumos anteriores como rondas heredadas sin enviarlos a cocina. Requiere aplicarla antes de reconstruir API/web. Ver Docs/Flujo_Mesas_Pedidos.md. Impresoras, pasarelas, descuentos avanzados, stock, gastos y reportes no se incorporan en este flujo. Los medios electronicos se registran manualmente tras comprobar recepcion.

@@ -2,6 +2,8 @@
 
 ## Propuesta
 
+> Ampliación funcional acordada el 29/10/2026: [Flujo de salones, atención, cocina y cobros](Flujo_Mesas_Pedidos.md). Para la próxima implementación ese documento reemplaza las limitaciones de este recorte respecto de salones, plano y rondas/comandas. Conserva `pedido` como atención completa y los contratos históricos; no significa que la ampliación ya esté implementada. El conteo de 22 tablas corresponde al recorte original descrito debajo.
+
 Empezar con **22 tablas**, frente a las 256 clases del modelo completo. El objetivo es tener un producto que permita operar un local y administrar varios comercios desde la misma plataforma, conservando una base que pueda crecer.
 
 Esta es una propuesta de recorte para el primer producto, no una afirmación de cobertura de todos los requisitos. Los documentos originales se usan como referencia de arquitectura y dominio; su clasificación de 190 clases como «núcleo» no obliga a implementarlas en esta primera versión.

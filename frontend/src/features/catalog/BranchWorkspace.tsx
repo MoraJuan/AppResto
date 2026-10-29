@@ -38,6 +38,7 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
  const [exitError, setExitError] = useState('')
  const [exiting, setExiting] = useState(false)
  const canManage = commerce.rol === 'propietario' || commerce.rol === 'encargado'
+ const canCharge = canManage || commerce.rol === 'cajero'
  const main = useRef<HTMLElement>(null)
  useEffect(() => { main.current?.focus() }, [])
  const data = resource.data
@@ -50,8 +51,9 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
  return <div className="app-shell branch-workspace"><a className="skip-link" href="#branch-main">Ir al contenido</a>
   <WorkspaceSidebar software>
    <nav aria-label="Navegación del software">
-    <div className="navigation-group"><p className="sidebar-label">OPERACIÓN</p><Link className={location.pathname.endsWith('/mesas') ? 'active' : ''} aria-current={location.pathname.endsWith('/mesas') ? 'page' : undefined} to={{ pathname: `${branchPath}/mesas`, search: location.search }}>Mesas</Link><Link className={location.pathname.includes('/pedidos') ? 'active' : ''} aria-current={location.pathname.includes('/pedidos') ? 'page' : undefined} to={{ pathname: `${branchPath}/pedidos`, search: location.search }}>Pedidos</Link><FutureModules title="" modules={['Cocina']} /></div>
-    <FutureModules title="VENTAS Y CAJA" modules={['Cobros', 'Caja', 'Gastos']} />
+    <div className="navigation-group"><p className="sidebar-label">OPERACIÓN</p><Link className={location.pathname.includes('/mesas') ? 'active' : ''} aria-current={location.pathname.includes('/mesas') ? 'page' : undefined} to={{ pathname: `${branchPath}/mesas`, search: location.search }}>Mesas</Link><Link className={location.pathname.includes('/pedidos') ? 'active' : ''} aria-current={location.pathname.includes('/pedidos') ? 'page' : undefined} to={{ pathname: `${branchPath}/pedidos`, search: location.search }}>Pedidos</Link><Link className={location.pathname.endsWith('/cocina') ? 'active' : ''} aria-current={location.pathname.endsWith('/cocina') ? 'page' : undefined} to={{ pathname: `${branchPath}/cocina`, search: location.search }}>Cocina</Link></div>
+    {canCharge && <div className="navigation-group"><p className="sidebar-label">VENTAS Y CAJA</p><Link className={location.pathname.endsWith('/cobros') ? 'active' : ''} aria-current={location.pathname.endsWith('/cobros') ? 'page' : undefined} to={{ pathname: `${branchPath}/cobros`, search: location.search }}>Cobros</Link><Link className={location.pathname.endsWith('/caja') ? 'active' : ''} aria-current={location.pathname.endsWith('/caja') ? 'page' : undefined} to={{ pathname: `${branchPath}/caja`, search: location.search }}>Caja</Link><FutureModules title="" modules={['Gastos']} /></div>}
+    {canManage && <div className="navigation-group"><p className="sidebar-label">CONFIGURACIÓN</p><Link className={location.pathname.endsWith('/configuracion-mesas') ? 'active' : ''} aria-current={location.pathname.endsWith('/configuracion-mesas') ? 'page' : undefined} to={{ pathname: `${branchPath}/configuracion-mesas`, search: location.search }}>Salones y mesas</Link></div>}
     <div className="navigation-group"><p className="sidebar-label">PRODUCTOS</p><Link className={isCatalog ? 'active' : ''} aria-current={isCatalog ? 'page' : undefined} to={{ pathname: branchPath, search: location.search }}>Catálogo</Link><FutureModules title="" modules={['Stock', 'Carta QR']} /></div>
     <FutureModules title="ANÁLISIS" modules={['Reportes']} />
    </nav>
