@@ -142,7 +142,7 @@ test('pedido de retiro no solicita mesa y su cancelación requiere un motivo y v
   })
   await page.getByRole('link', { name: 'Pedidos', exact: true }).click()
   await page.getByRole('button', { name: 'Nuevo pedido' }).click()
-  await page.getByLabel('Canal').selectOption('retiro')
+  await page.getByRole('dialog').getByLabel('Canal').selectOption('retiro')
   await expect(page.getByLabel('Mesa')).toHaveCount(0)
   await page.getByLabel('Nombre de contacto').fill('Retira Juan')
   await page.getByRole('button', { name: 'Crear pedido vacío' }).click()
@@ -154,4 +154,23 @@ test('pedido de retiro no solicita mesa y su cancelación requiere un motivo y v
   await expect(page.getByText('Pedido cancelado.', { exact: true })).toBeVisible()
   expect(cancelBody).toEqual({ motivo: 'El cliente desistió', version_esperada: 4 })
   await expect(page.getByRole('button', { name: 'Cancelar pedido' })).toHaveCount(0)
+})
+
+test('el listado filtra pedidos por estado y canal con controles etiquetados', async ({ page }) => {
+  await setup(page, 'cocina')
+  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/pedidos`, route => route.fulfill({ json: [
+    { ...emptyOrder, id: 'open-salon', numero: 42 },
+    { ...emptyOrder, id: 'cancel-counter', numero: 43, canal: 'mostrador', mesa_id: null, estado: 'cancelado' },
+    { ...emptyOrder, id: 'closed-pickup', numero: 44, canal: 'retiro', mesa_id: null, estado: 'cerrado' },
+  ] }))
+  await page.getByRole('link', { name: 'Pedidos', exact: true }).click()
+  await expect(page.getByRole('link', { name: /PEDIDO 42/ })).toBeVisible()
+  await page.getByLabel('Canal').selectOption('mostrador')
+  await expect(page.getByRole('link', { name: /PEDIDO 43/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /PEDIDO 42/ })).toHaveCount(0)
+  await page.getByLabel('Estado').selectOption('abierto')
+  await expect(page.getByRole('heading', { name: 'No hay pedidos con esos filtros' })).toBeVisible()
+  await page.getByLabel('Estado').selectOption('cancelado')
+  await expect(page.getByRole('link', { name: /PEDIDO 43/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /PEDIDO 44/ })).toHaveCount(0)
 })

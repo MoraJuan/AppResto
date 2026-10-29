@@ -97,6 +97,35 @@ type EventoSalida struct {
 	SiguienteIntento pgtype.Timestamptz
 }
 
+type ItemPedido struct {
+	ID                  pgtype.UUID
+	ComercioID          pgtype.UUID
+	SucursalID          pgtype.UUID
+	PedidoID            pgtype.UUID
+	VarianteID          pgtype.UUID
+	DescripcionSnapshot string
+	Cantidad            pgtype.Numeric
+	PrecioUnitario      pgtype.Numeric
+	Importe             pgtype.Numeric
+	Observaciones       pgtype.Text
+	Estado              string
+	EstadoCocina        string
+	CreadoEn            pgtype.Timestamptz
+	ActualizadoEn       pgtype.Timestamptz
+}
+
+type Mesa struct {
+	ID             pgtype.UUID
+	ComercioID     pgtype.UUID
+	SucursalID     pgtype.UUID
+	Numero         int32
+	Capacidad      int32
+	EstadoServicio string
+	Activo         bool
+	CreadoEn       pgtype.Timestamptz
+	ActualizadoEn  pgtype.Timestamptz
+}
+
 type MiembroComercio struct {
 	ID            pgtype.UUID
 	ComercioID    pgtype.UUID
@@ -116,6 +145,24 @@ type OfertaSucursal struct {
 	Disponible    bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
+}
+
+type Pedido struct {
+	ID               pgtype.UUID
+	ComercioID       pgtype.UUID
+	SucursalID       pgtype.UUID
+	MesaID           pgtype.UUID
+	CreadoPorID      pgtype.UUID
+	Numero           int64
+	Canal            string
+	Estado           string
+	NombreContacto   pgtype.Text
+	TelefonoContacto pgtype.Text
+	Observaciones    pgtype.Text
+	DiaOperativo     pgtype.Date
+	Version          int64
+	CreadoEn         pgtype.Timestamptz
+	ActualizadoEn    pgtype.Timestamptz
 }
 
 type Producto struct {
@@ -151,15 +198,16 @@ type SesionUsuario struct {
 }
 
 type Sucursal struct {
-	ID                pgtype.UUID
-	ComercioID        pgtype.UUID
-	Nombre            string
-	Direccion         pgtype.Text
-	ZonaHoraria       string
-	CorteDiaOperativo pgtype.Time
-	Activo            bool
-	CreadoEn          pgtype.Timestamptz
-	ActualizadoEn     pgtype.Timestamptz
+	ID                 pgtype.UUID
+	ComercioID         pgtype.UUID
+	Nombre             string
+	Direccion          pgtype.Text
+	ZonaHoraria        string
+	CorteDiaOperativo  pgtype.Time
+	Activo             bool
+	CreadoEn           pgtype.Timestamptz
+	ActualizadoEn      pgtype.Timestamptz
+	UltimoNumeroPedido int64
 }
 
 type Usuario struct {

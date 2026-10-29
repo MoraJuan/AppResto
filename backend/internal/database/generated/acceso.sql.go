@@ -110,7 +110,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (b
 }
 
 const createSucursal = `-- name: CreateSucursal :one
-INSERT INTO sucursal(id,comercio_id,nombre,direccion,zona_horaria,corte_dia_operativo) VALUES($1::uuid,$2::uuid,$3::text,$4::text,$5::text,$6::time) RETURNING to_jsonb(sucursal)::jsonb AS data
+INSERT INTO sucursal(id,comercio_id,nombre,direccion,zona_horaria,corte_dia_operativo) VALUES($1::uuid,$2::uuid,$3::text,$4::text,$5::text,$6::time) RETURNING (to_jsonb(sucursal) - 'ultimo_numero_pedido')::jsonb AS data
 `
 
 type CreateSucursalParams struct {
@@ -175,7 +175,7 @@ func (q *Queries) GetMiembro(ctx context.Context, arg GetMiembroParams) ([]byte,
 }
 
 const getSucursal = `-- name: GetSucursal :one
-SELECT to_jsonb(s)::jsonb AS data FROM sucursal s WHERE comercio_id=$1::uuid AND id=$2::uuid FOR UPDATE
+SELECT (to_jsonb(s) - 'ultimo_numero_pedido')::jsonb AS data FROM sucursal s WHERE comercio_id=$1::uuid AND id=$2::uuid FOR UPDATE
 `
 
 type GetSucursalParams struct {
@@ -215,7 +215,7 @@ func (q *Queries) ListMiembros(ctx context.Context, comercioID pgtype.UUID) ([]b
 }
 
 const listSucursales = `-- name: ListSucursales :one
-SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.nombre,s.id),'[]'::jsonb)::jsonb AS data FROM sucursal s WHERE comercio_id=$1::uuid
+SELECT coalesce(jsonb_agg(to_jsonb(s) - 'ultimo_numero_pedido' ORDER BY s.nombre,s.id),'[]'::jsonb)::jsonb AS data FROM sucursal s WHERE comercio_id=$1::uuid
 `
 
 func (q *Queries) ListSucursales(ctx context.Context, comercioID pgtype.UUID) ([]byte, error) {
@@ -342,7 +342,7 @@ func (q *Queries) UpdateMiembro(ctx context.Context, arg UpdateMiembroParams) ([
 }
 
 const updateSucursal = `-- name: UpdateSucursal :one
-UPDATE sucursal SET nombre=$1::text,direccion=$2::text,zona_horaria=$3::text,corte_dia_operativo=$4::time,activo=$5::boolean,actualizado_en=now() WHERE comercio_id=$6::uuid AND id=$7::uuid RETURNING to_jsonb(sucursal)::jsonb AS data
+UPDATE sucursal SET nombre=$1::text,direccion=$2::text,zona_horaria=$3::text,corte_dia_operativo=$4::time,activo=$5::boolean,actualizado_en=now() WHERE comercio_id=$6::uuid AND id=$7::uuid RETURNING (to_jsonb(sucursal) - 'ultimo_numero_pedido')::jsonb AS data
 `
 
 type UpdateSucursalParams struct {

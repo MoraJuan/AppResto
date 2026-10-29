@@ -1,6 +1,6 @@
 # Frontend App Resto
 
-Interfaz web en React, Vite y TypeScript para organización, acceso y catálogo gastronómico por sucursal. La interfaz está en español y se adapta a escritorio y móvil.
+Interfaz web en React, Vite y TypeScript para organización, acceso y operación gastronómica por sucursal. La interfaz está en español y se adapta a escritorio y móvil.
 
 ## Pantallas y funciones
 
@@ -13,8 +13,10 @@ Interfaz web en React, Vite y TypeScript para organización, acceso y catálogo 
 - Espacio gastronómico por sucursal: entrada desde una sucursal activa, contexto visible, cambio de sucursal y vuelta a la administración del comercio.
 - Catálogo: categorías ordenadas, productos elaborados/reventa y presentaciones compartidos por comercio; precios y disponibilidad propios de la sucursal. Alta, edición, desactivación y reactivación para propietarios y encargados; consulta para los otros roles.
 - Búsqueda por nombre o presentación, filtros por categoría y disponibilidad, ofertas sin configurar y manejo de errores sin perder el formulario.
+- Mesas y pedidos por sucursal: listado de pedidos con filtros accesibles por estado y canal; creación de salón, mostrador y retiro; edición de datos e ítems, anulación y cancelación con motivo, versión e idempotencia. Cocina puede consultar, pero no crear ni editar; solo propietario y encargado pueden cancelar o anular. La API aplica la autorización.
+- Cambios de pedido conservan el borrador si el servidor responde conflicto (409); la recarga explícita permite revisar la versión actualizada.
 
-Pedidos, cocina, caja, reportes y stock siguen pendientes. Tampoco hay carga de imágenes. El alta inicial de comercio y propietario se realiza desde plataforma o con el comando administrativo del README principal. Esta interfaz no implementa registro público, recuperación de contraseña ni envío de invitaciones.
+La pantalla de cocina, caja, reportes y stock siguen pendientes. Tampoco hay carga de imágenes. El alta inicial de comercio y propietario se realiza desde plataforma o con el comando administrativo del README principal. Esta interfaz no implementa registro público, recuperación de contraseña ni envío de invitaciones.
 
 ## Ejecutar con Docker
 
@@ -60,6 +62,7 @@ src/shared/api/            Fetch, errores y CSRF en memoria
 src/shared/hooks/          Lecturas cancelables y reintentos
 src/shared/ui/             Diálogo accesible, carga y mensajes
 tests/                     Flujos Playwright contra PostgreSQL real
+tests-mock/                Flujos Playwright con respuestas HTTP simuladas
 ```
 
 Los componentes no acceden directamente a PostgreSQL. Los servicios de la funcionalidad usan el cliente HTTP compartido. La cookie de sesión es HttpOnly; el token CSRF vive solo en memoria y se recupera con `GET /auth/session`. No se guardan sesiones, tokens, contraseñas ni datos del comercio en localStorage.

@@ -62,8 +62,12 @@ func testPlatform(t *testing.T, h http.Handler, ap, pool *pgxpool.Pool) {
 	status(t, request(h, c, "POST", base+"/comercios", input, true), 409)
 	detail := base + "/comercios/" + created.ComercioID
 	status(t, request(h, c, "GET", detail, nil, false), 200)
-	if strings.Contains(string(request(h, c, "GET", detail, nil, false).body), "password") {
+	detailResponse := request(h, c, "GET", detail, nil, false)
+	if strings.Contains(string(detailResponse.body), "password") {
 		t.Fatal("secret in detail")
+	}
+	if strings.Contains(string(detailResponse.body), "ultimo_numero_pedido") {
+		t.Fatal("technical branch counter leaked through platform detail")
 	}
 	owner := login(t, h, input["email"])
 	status(t, request(h, owner, "GET", base+"/comercios", nil, false), 401)

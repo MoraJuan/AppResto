@@ -1116,6 +1116,134 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/mesas:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarMesas
+      responses:
+        '200': {description: Lista directa de mesas, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Mesa'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: crearMesa
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MesaInput'}}}}
+      responses:
+        '201': {description: Mesa creada, content: {application/json: {schema: {$ref: '#/components/schemas/Mesa'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/mesas/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/MesaID'}]
+    patch:
+      operationId: actualizarMesa
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MesaPatch'}}}}
+      responses:
+        '200': {description: Mesa actualizada, content: {application/json: {schema: {$ref: '#/components/schemas/Mesa'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarPedidos
+      parameters:
+      - {name: estado, in: query, schema: {type: string, enum: [abierto, cerrado, cancelado]}}
+      - {name: canal, in: query, schema: {type: string, enum: [salon, mostrador, retiro]}}
+      - {name: mesa_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Lista directa de pedidos, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Pedido'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: crearPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PedidoInput'}}}}
+      responses:
+        '201': {description: 'Pedido creado; permite una lista de items vacia', content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    get:
+      operationId: detallePedido
+      responses:
+        '200': {description: Pedido directo, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: actualizarPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PedidoPatch'}}}}
+      responses:
+        '200': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/items:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: agregarItemPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ItemInput'}}}}
+      responses:
+        '201': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/items/{item_id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}, {$ref: '#/components/parameters/ItemID'}]
+    patch:
+      operationId: actualizarItemPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ItemPatch'}}}}
+      responses:
+        '200': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/items/{item_id}/anular:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}, {$ref: '#/components/parameters/ItemID'}]
+    post:
+      operationId: anularItemPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MotivoVersion'}}}}
+      responses:
+        '200': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/cancelar:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: cancelarPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MotivoVersion'}}}}
+      responses:
+        '200': {description: Pedido cancelado con historial conservado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
 components:
   securitySchemes:
     platformCookie:
@@ -1160,6 +1288,12 @@ components:
         minLength: 1
         maxLength: 128
         pattern: ^[!-~]+$
+    OrderIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Obligatoria en cada mutación de mesas y pedidos; el permiso vigente se comprueba antes de reproducir una respuesta guardada.
+      schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$'}
     EventCursor:
       name: cursor
       in: query
@@ -1184,6 +1318,21 @@ components:
       schema:
         type: string
         format: uuid
+    MesaID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PedidoID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ItemID:
+      name: item_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
   responses:
     Healthy:
       description: Servicio disponible
@@ -2076,3 +2225,104 @@ components:
       - categorias
       - productos
       - ofertas
+    Mesa:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        numero: {type: integer, minimum: 1}
+        capacidad: {type: integer, minimum: 1, maximum: 1000}
+        estado_servicio: {type: string, enum: [habilitada, limpieza, fuera_servicio]}
+        activo: {type: boolean}
+        pedido_abierto_id: {type: string, format: uuid, nullable: true}
+        ocupada: {type: boolean, description: Calculada a partir de la existencia de un pedido abierto}
+      required: [id, numero, capacidad, estado_servicio, activo, pedido_abierto_id, ocupada]
+    MesaInput:
+      type: object
+      additionalProperties: false
+      properties:
+        numero: {type: integer, minimum: 1}
+        capacidad: {type: integer, minimum: 1, maximum: 1000}
+        estado_servicio: {type: string, enum: [habilitada, limpieza, fuera_servicio]}
+        activo: {type: boolean}
+      required: [numero, capacidad]
+    MesaPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        numero: {type: integer, minimum: 1}
+        capacidad: {type: integer, minimum: 1, maximum: 1000}
+        estado_servicio: {type: string, enum: [habilitada, limpieza, fuera_servicio]}
+        activo: {type: boolean}
+    Pedido:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        numero: {type: integer, format: int64, description: Secuencia técnica continua por sucursal}
+        canal: {type: string, enum: [salon, mostrador, retiro]}
+        estado: {type: string, enum: [abierto, cerrado, cancelado]}
+        mesa_id: {type: string, format: uuid, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+        total: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
+        nombre_contacto: {type: string, nullable: true}
+        telefono_contacto: {type: string, nullable: true}
+        observaciones: {type: string, nullable: true}
+        items: {type: array, items: {$ref: '#/components/schemas/ItemPedido'}}
+      required: [id, numero, canal, estado, mesa_id, version, total, nombre_contacto, telefono_contacto, observaciones, items]
+    ItemPedido:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        variante_id: {type: string, format: uuid}
+        descripcion_snapshot: {type: string}
+        cantidad: {type: string, pattern: '^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$'}
+        precio_unitario: {type: string, description: Precio de oferta congelado con cuatro decimales}
+        importe: {type: string, description: Importe redondeado a dos decimales por mitad hacia arriba}
+        observaciones: {type: string, nullable: true}
+        estado: {type: string, enum: [activo, anulado]}
+        estado_cocina: {type: string, enum: [sin_enviar, pendiente, en_preparacion, listo, entregado, cancelado]}
+      required: [id, variante_id, descripcion_snapshot, cantidad, precio_unitario, importe, observaciones, estado, estado_cocina]
+    PedidoInput:
+      type: object
+      additionalProperties: false
+      properties:
+        canal: {type: string, enum: [salon, mostrador, retiro]}
+        mesa_id: {type: string, format: uuid, nullable: true}
+        nombre_contacto: {type: string, maxLength: 120, nullable: true}
+        telefono_contacto: {type: string, maxLength: 40, nullable: true}
+        observaciones: {type: string, maxLength: 1000, nullable: true}
+      required: [canal]
+    PedidoPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      properties:
+        nombre_contacto: {type: string, maxLength: 120, nullable: true}
+        telefono_contacto: {type: string, maxLength: 40, nullable: true}
+        observaciones: {type: string, maxLength: 1000, nullable: true}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [version_esperada]
+    ItemInput:
+      type: object
+      additionalProperties: false
+      properties:
+        variante_id: {type: string, format: uuid}
+        cantidad: {type: string, pattern: '^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,6})?$'}
+        observaciones: {type: string, maxLength: 500, nullable: true}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [variante_id, cantidad, version_esperada]
+    ItemPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        cantidad: {type: string, pattern: '^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,6})?$'}
+        observaciones: {type: string, maxLength: 500, nullable: true}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [cantidad, version_esperada]
+    MotivoVersion:
+      type: object
+      additionalProperties: false
+      properties:
+        motivo: {type: string, minLength: 1, maxLength: 500}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [motivo, version_esperada]

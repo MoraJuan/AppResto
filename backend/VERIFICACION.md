@@ -112,3 +112,15 @@ Las pruebas reales verifican sesiones independientes, rechazo de accesos cruzado
 La base destructiva es exclusivamente `postgres-test/app_resto_test`, validada por el harness. Se verificó reset/up y down/up con las tres migraciones. El contrato OpenAPI 0.4.0 pasó openapi-spec-validator 0.7.2. La API local permanece con el rol PostgreSQL restringido y servicios saludables.
 
 La puesta en marcha local aplicó solo la migración pendiente y provisionó una identidad de plataforma mediante CLI. No se modificaron las identidades ni los dos comercios existentes. Se comprobó ingreso, listado y cierre de sesión en el sitio local; sin errores del navegador. Las credenciales locales se guardaron fuera del repositorio con permisos restringidos al usuario de Windows.
+
+## S02: mesas y pedidos
+
+En la rama backend S02, `go test ./...`, `go vet ./...`, `go build ./...` y sqlc generation pasaron con Go dentro del contenedor tools. La integración de `postgres-test/app_resto_test` ejecutó reset/up/down/up y verificó replay Idempotency-Key, rollback de auditoría e idempotencia, permisos de cocina/mozo, sucursal/tenant RLS, mesa abierta única bajo concurrencia, secuencia continua por sucursal, snapshot de oferta disponible, redondeo decimal 1.005 a 1.01 y 409 por versión obsoleta. OpenAPI se validó con swagger-cli; no se modificó ni usó la base de desarrollo.
+
+## Cierre integrado S02 - 2026-10-29
+
+Backend y frontend integrados en func-v1. La suite Go con RUN_INTEGRATION=1 y -race -count=1 paso completa sobre postgres-test/app_resto_test con la migracion final 00006, incluido CHECK canal/mesa. go vet y build TypeScript/Vite aprobados.
+
+Playwright real: 14/16 aprobaron inicialmente; se corrigieron expectativas de navegacion y formato de dinero/snapshot. Las seis pruebas de catalogo volvieron a pasar y las dos restantes (navegacion escritorio/movil y circuito S02) aprobaron en repeticion dirigida. Todas las 16 pruebas quedaron verificadas, sin fallos pendientes. El circuito S02 comprobo mesa, pedido vacio, cantidad fraccionaria, edicion, anulacion con motivo, cancelacion y liberacion. La suite mock aprobo 10/10.
+
+No se aplicaron migraciones ni fixtures en desarrollo. Para habilitar esta version localmente se requiere aplicar 00006 y reconstruir API/web. Cocina y cobros siguen fuera del alcance S02.

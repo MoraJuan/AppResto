@@ -32,7 +32,7 @@ SELECT coalesce(jsonb_agg(to_jsonb(p) || jsonb_build_object('variantes',(SELECT 
 -- name: CatalogSerialize :exec
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(comercio_id)::text,0));
 -- name: CatalogBranch :one
-SELECT to_jsonb(s)::jsonb AS data FROM sucursal s WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid AND activo;
+SELECT (to_jsonb(s) - 'ultimo_numero_pedido')::jsonb AS data FROM sucursal s WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid AND activo;
 -- name: CatalogOffers :one
 SELECT coalesce(jsonb_agg(to_jsonb(o) || jsonb_build_object('precio',o.precio::text,'disponibilidad_efectiva',o.disponible AND v.activo AND p.activo AND c.activo AND s.activo) ORDER BY o.variante_id),'[]'::jsonb)::jsonb AS data
 FROM oferta_sucursal o JOIN variante_producto v ON v.comercio_id=o.comercio_id AND v.id=o.variante_id

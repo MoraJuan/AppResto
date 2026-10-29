@@ -12,7 +12,7 @@ import (
 )
 
 const catalogBranch = `-- name: CatalogBranch :one
-SELECT to_jsonb(s)::jsonb AS data FROM sucursal s WHERE comercio_id=$1::uuid AND id=$2::uuid AND activo
+SELECT (to_jsonb(s) - 'ultimo_numero_pedido')::jsonb AS data FROM sucursal s WHERE comercio_id=$1::uuid AND id=$2::uuid AND activo
 `
 
 type CatalogBranchParams struct {

@@ -17,6 +17,7 @@ import (
 	"app-resto/backend/internal/auth"
 	"app-resto/backend/internal/catalog"
 	"app-resto/backend/internal/config"
+	ordersmod "app-resto/backend/internal/orders"
 	"app-resto/backend/internal/organization"
 	"app-resto/backend/internal/security"
 )
@@ -26,6 +27,7 @@ const cookieName = "resto_session"
 type business struct {
 	auth         *auth.Service
 	organization *organization.Service
+	orders       *ordersmod.Service
 	catalog      *catalog.Service
 	cfg          config.Config
 	log          *slog.Logger
@@ -36,14 +38,22 @@ type scope struct {
 }
 type operation func(context.Context, *organization.Operation, scope, http.ResponseWriter, *http.Request) (any, int, error)
 
-func Business(authentication *auth.Service, org *organization.Service, cfg config.Config, logger *slog.Logger, catalogs ...*catalog.Service) http.Handler {
+func Business(authentication *auth.Service, org *organization.Service, cfg config.Config, logger *slog.Logger, services ...any) http.Handler {
 	s := &business{auth: authentication, organization: org, cfg: cfg, log: logger}
-	if len(catalogs) > 0 {
-		s.catalog = catalogs[0]
+	for _, service := range services {
+		switch v := service.(type) {
+		case *catalog.Service:
+			s.catalog = v
+		case *ordersmod.Service:
+			s.orders = v
+		}
 	}
 	mux := http.NewServeMux()
 	if s.catalog != nil {
 		s.catalogRoutes(mux)
+	}
+	if s.orders != nil {
+		s.orderRoutes(mux)
 	}
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/session", s.protected(false, s.sessionInfo))

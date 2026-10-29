@@ -12,6 +12,8 @@ import (
 	"app-resto/backend/internal/config"
 	"app-resto/backend/internal/database"
 	"app-resto/backend/internal/httpapi"
+	"app-resto/backend/internal/orders"
+	orderspg "app-resto/backend/internal/orders/postgres"
 	"app-resto/backend/internal/organization"
 	orgpg "app-resto/backend/internal/organization/postgres"
 	"app-resto/backend/internal/platform"
@@ -34,12 +36,12 @@ func Business(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (http.
 	org := organization.New(transactions, passwords)
 	platformRepo := platformpg.New(pool)
 	platformAuth, err := auth.New(platformRepo, passwords, cfg.SessionTTL)
-	
+
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/plataforma/", httpapi.Platform(platformAuth, platform.New(platformRepo, passwords), cfg, logger))
-	mux.Handle("/", httpapi.Business(authentication, org, cfg, logger, catalog.New(catalogpg.NewTransactions(database.NewTransactions(pool)))))
+	mux.Handle("/", httpapi.Business(authentication, org, cfg, logger, catalog.New(catalogpg.NewTransactions(database.NewTransactions(pool))), orders.New(orderspg.NewTransactions(database.NewTransactions(pool)))))
 	return mux, nil
 }

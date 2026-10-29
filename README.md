@@ -78,7 +78,7 @@ La ruta `/comercios/:commerceId/sucursales/:branchId` muestra el comercio, la su
 
 PostgreSQL es compartido: categorías, productos y variantes pertenecen al comercio; precios y disponibilidad pertenecen a cada sucursal. Crear una sucursal no copia ofertas. Una presentación sin oferta figura como **Sin configurar**. El precio debe ser positivo, admite cuatro decimales y se transmite como texto. La disponibilidad efectiva también requiere categoría, producto, presentación y sucursal activos. No se permite dejar un producto activo sin presentaciones activas.
 
-Aplicar la migración `00004_catalogo.sql` con `docker compose run --rm --no-deps tools goose up` antes de actualizar API y web. Las escrituras conservan auditoría y aislamiento por comercio. No hay imágenes, control de stock, pedidos, cocina, caja, cobros ni reportes en esta entrega.
+Aplicar la migración `00004_catalogo.sql` con `docker compose run --rm --no-deps tools goose up` antes de actualizar API y web. Las escrituras conservan auditoría y aislamiento por comercio. Mesas y pedidos se incorporan en S02 mediante la migración 00006; cocina, stock, caja, cobros y reportes siguen pendientes.
 
 ## Pruebas
 
@@ -141,3 +141,9 @@ docker compose --profile web up --build -d --wait api web
 El comando solicita una contraseña de al menos 12 caracteres por entrada estándar, sin eco cuando tiene terminal. Rechaza correos existentes; no cambia contraseñas ni habilita cuentas automáticamente. No hay credenciales predeterminadas. Los administradores se provisionan con este comando, fuera de la API pública.
 
 Las credenciales de `ADMIN_DATABASE_URL` siguen exclusivamente en las herramientas; la API usa `app_resto_app` sin privilegios administrativos. La suspensión de un comercio conserva sus datos y no bloquea los otros comercios de sus miembros.
+
+## Sprint 2: mesas y pedidos
+
+La sucursal incluye Mesas y Pedidos para salón, mostrador y retiro, con rondas, cantidades fraccionarias, precios históricos, control de versiones, idempotencia y auditoría. Propietario y encargado administran mesas y autorizan anulaciones/cancelaciones con motivo; mozo y cajero cargan y editan consumos. Cocina consulta.
+
+Aplicar la migración 00006 antes de actualizar API/web. En este sprint un pedido sólo termina por cancelación auditada: envío a cocina y cierre comercial con cobros pertenecen a sprints posteriores. Las pruebas usan la base aislada; no aplican migraciones a desarrollo.

@@ -10,6 +10,8 @@ El backend es un monolito modular: un proceso Go, una base PostgreSQL y módulos
 | `organization` | Comercios, sucursales, miembros, autorización del propietario y auditoría de cambios |
 | `auth/postgres` | Adaptador de persistencia de autenticación |
 | `organization/postgres` | Adaptador de organización ligado a una transacción |
+| `orders` | Mesas, pedidos, snapshots de oferta, versiones y anulaciones |
+| `orders/postgres` | Persistencia sqlc de mesas y pedidos en la transacción RLS |
 | `httpapi` | Rutas, DTO, JSON, cookies, Origin, CSRF, respuestas y health checks |
 | `bootstrap` | Construcción y conexión de servicios, adaptadores y handlers |
 | `database` | Pool, verificación del rol, transacciones RLS y conversión de errores PostgreSQL |
@@ -47,6 +49,7 @@ Autenticación conserva las funciones globales SECURITY DEFINER existentes. El a
 ## Incorporar una funcionalidad
 
 - Crear un módulo cuando exista funcionalidad implementable; definir sus entradas, reglas y las interfaces de persistencia que consume.
+- Mesas y pedidos usan una única transacción por solicitud; las escrituras incluyen idempotencia, auditoría y outbox. El contador técnico de pedidos se actualiza en la fila de sucursal bajo bloqueo transaccional.
 - Implementar el adaptador PostgreSQL dentro del módulo. Usar sqlc desde el adaptador; agregar consultas y migraciones solamente si la funcionalidad las necesita.
 - Incorporar DTO y handlers en HTTP, manteniendo autorización y contexto RLS en cada operación de comercio. Conectar dependencias explícitamente en `bootstrap`.
 - Probar reglas con dobles de repositorio y probar aislamiento, permisos y atomicidad con la base `postgres-test/app_resto_test`.

@@ -1,5 +1,17 @@
 # Verificación del frontend
 
+## S02 frontend: mesas y pedidos — 29 de octubre de 2026
+
+Alcance de esta entrega frontend: listado de pedidos con filtros por estado y canal etiquetados; creación según canal; consulta y edición de pedidos e ítems; cancelación/anulación con motivo, control de versión e idempotencia; permisos de interfaz por rol; conservación del borrador al responder conflicto. Cocina mantiene consulta y no recibe controles de escritura; cancelar/anular se ofrece a propietario y encargado. La autorización efectiva depende de la API.
+
+| Comprobación | Evidencia |
+|---|---|
+| `npm.cmd run build` | TypeScript y build de Vite aprobados. |
+| `npx.cmd playwright test --config=playwright.mock.config.ts` | 10 pruebas aprobadas, incluida una de filtros por estado/canal; suite con respuestas HTTP simuladas. |
+| Integración frontend con API y PostgreSQL | No ejecutada en esta entrega; queda pendiente. |
+
+Las pruebas mock comprueban el comportamiento del cliente frente a respuestas definidas en el test; no son E2E contra API real y PostgreSQL, no verifican despliegue en Nginx y no sustituyen la autorización del servidor.
+
 ## Catálogo por sucursal — 4 de octubre de 2026
 
 La suite completa pasó **12 pruebas Playwright, sin reintentos**, con Chromium, API Go y PostgreSQL real. Incluye las pruebas previas de organización, acceso y plataforma.
@@ -23,7 +35,7 @@ La suite completa pasó **12 pruebas Playwright, sin reintentos**, con Chromium,
 
 Capturas revisadas: `test-results/catalogo-desktop.png` y `test-results/catalogo-mobile.png`. El reporte está en `playwright-report/`. Los artefactos se excluyen de Git. Los fixtures del catálogo usan identidades propias para no interferir con los límites de login de las pruebas anteriores.
 
-El catálogo ya está implementado; las limitaciones de organización y acceso descritas en el registro histórico siguiente corresponden a la entrega del 3 de octubre. Siguen pendientes pedidos, cocina, caja, stock, QR y reportes. No se muestran botones simulados ni se crean datos de demostración en desarrollo.
+En ese corte del 4 de octubre seguían pendientes los módulos gastronómicos. El estado S02 del frontend se documenta arriba; cocina, caja, stock, QR y reportes permanecen fuera de ese alcance. No se cargan datos de demostración en desarrollo.
 
 ## Registro histórico: organización y acceso
 
@@ -98,3 +110,11 @@ Validacion de sincronizacion, idempotencia y borradores:
 | `npm test -- catalog.spec.ts organization.spec.ts` | 13 pruebas aprobadas con Chromium, API Go, PostgreSQL descartable `postgres-test` y Nginx; 7 de catalogo y 6 de organizacion. Sin reintentos. |
 
 La integracion verifico escrituras de catalogo y organizacion, clave/payload repetidos tras fallo de red, consulta real de eventos por comercio/sucursal, invalidacion, reconexion, cambio de contexto, permisos, sesion y build servido por Nginx. La base `postgres-test` se detuvo mediante el teardown. Los fixtures de catalogo incluyen propietarios sinteticos adicionales para no exceder el limite de autenticacion por email; solo existen en la base de pruebas.
+
+## Cierre integrado S02 - 2026-10-29
+
+Backend y frontend integrados en func-v1. La suite Go con RUN_INTEGRATION=1 y -race -count=1 paso completa sobre postgres-test/app_resto_test con la migracion final 00006, incluido CHECK canal/mesa. go vet y build TypeScript/Vite aprobados.
+
+Playwright real: 14/16 aprobaron inicialmente; se corrigieron expectativas de navegacion y formato de dinero/snapshot. Las seis pruebas de catalogo volvieron a pasar y las dos restantes (navegacion escritorio/movil y circuito S02) aprobaron en repeticion dirigida. Todas las 16 pruebas quedaron verificadas, sin fallos pendientes. El circuito S02 comprobo mesa, pedido vacio, cantidad fraccionaria, edicion, anulacion con motivo, cancelacion y liberacion. La suite mock aprobo 10/10.
+
+No se aplicaron migraciones ni fixtures en desarrollo. Para habilitar esta version localmente se requiere aplicar 00006 y reconstruir API/web. Cocina y cobros siguen fuera del alcance S02.
