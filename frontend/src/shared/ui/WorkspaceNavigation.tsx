@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Brand } from './Brand'
 
 export function WorkspaceSidebar({ software = false, children }: { software?: boolean; children: ReactNode }) {
+  
   const [expanded, setExpanded] = useState(false)
   const location = useLocation()
   useEffect(() => { setExpanded(false) }, [location.pathname, location.search])

@@ -1,9 +1,10 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { organizationApi } from './api'
 import type { Branch, CommerceAccess } from './types'
 import { useResource } from '../../shared/hooks/useResource'
-import { errorMessage } from '../../shared/api/client'
+import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import { ErrorNotice, Loading, Status } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
@@ -14,6 +15,7 @@ export function BranchesPage() {
 function BranchesWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const load = useCallback((signal: AbortSignal) => organizationApi.branches(commerce.id, signal), [commerce.id])
   const resource = useResource(load)
+  useCommerceEvents(commerce.id, undefined, resource.reload)
   const [form, setForm] = useState<Branch | 'new' | null>(null)
   const [search, setSearch] = useState('')
   const [success, setSuccess] = useState('')
@@ -35,15 +37,23 @@ function BranchesWorkspace({ commerce }: { commerce: CommerceAccess }) {
 function BranchForm({ commerceId, branch, onClose, onSaved }: { commerceId: string; branch?: Branch; onClose: () => void; onSaved: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pendingMutation = useRef<{ fingerprint: string; key: string; serializedBody: string } | null>(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget)
     const input = { nombre: String(data.get('nombre')).trim(), direccion: String(data.get('direccion')).trim() || null, zona_horaria: String(data.get('zona_horaria')).trim(), corte_dia_operativo: String(data.get('corte')) }
+    const body = branch ? { ...input, activo: data.get('activo') === 'on' } : input
+    const fingerprint = JSON.stringify([commerceId, branch?.id ?? null, body])
     setBusy(true); setError('')
     try {
-      if (branch) await organizationApi.updateBranch(commerceId, branch.id, { ...input, activo: data.get('activo') === 'on' })
-      else await organizationApi.createBranch(commerceId, input)
+      if (!pendingMutation.current || pendingMutation.current.fingerprint !== fingerprint) pendingMutation.current = { fingerprint, key: crypto.randomUUID(), serializedBody: JSON.stringify(body) }
+      const pending = pendingMutation.current
+      const retryBody = JSON.parse(pending.serializedBody)
+      const [pendingCommerce, pendingBranch] = JSON.parse(pending.fingerprint) as [string, string | null]
+      if (pendingBranch) await organizationApi.updateBranch(pendingCommerce, pendingBranch, retryBody, pending.key, pending.serializedBody)
+      else await organizationApi.createBranch(pendingCommerce, retryBody, pending.key, pending.serializedBody)
+      pendingMutation.current = null
       onSaved()
-    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+    } catch (error) { if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingMutation.current = null; setError(errorMessage(error)) } finally { setBusy(false) }
   }
   return <Modal title={branch ? 'Editar sucursal' : 'Nueva sucursal'} onClose={onClose} busy={busy}><form onSubmit={submit}>{error && <ErrorNotice message={error} />}<fieldset disabled={busy}>
     <label htmlFor="branch-name">Nombre de la sucursal</label><input id="branch-name" name="nombre" defaultValue={branch?.nombre ?? ''} maxLength={120} required autoFocus />

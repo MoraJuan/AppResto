@@ -1,5 +1,13 @@
 # Verificación
 
+## S01 — 28 de octubre de 2026
+
+- Migración 00005: goose up/down/up y generación sqlc comprobados en `postgres-test/app_resto_test`.
+- `RUN_INTEGRATION=1 go test -race -count=1 ./...`, `go vet ./...` y validación OpenAPI: aprobados.
+- Cobertura: replay y conflicto de claves, concurrencia, permisos revocados, sucursales ajenas/inactivas, rollback ante fallo de auditoría/outbox y publicación posterior al commit.
+- Publicadores concurrentes, commit tardío, arranque/reinicio y recuperación tras fallo: comprobados. `TestPublicationRetriesWithoutDiscard` verifica espera, conservación del ID y publicación única.
+- La migración 00005 no se aplicó a desarrollo. Las pruebas utilizan exclusivamente la base desechable.
+
 ## Catálogo gastronómico por sucursal — 4 de octubre de 2026
 
 - `RUN_INTEGRATION=1 go test -race -count=1 ./...`: aprobado con PostgreSQL real aislado. Incluye las suites existentes de organización, acceso y plataforma.

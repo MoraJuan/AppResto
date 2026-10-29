@@ -9,7 +9,9 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [state, setState] = useState<State<T>>({ loading: true, error: '' })
   useEffect(() => {
     const controller = new AbortController()
-    setState({ loading: true, error: '' })
+    // Keep the last value for refreshes in this keyed context so an active editor
+    // is not unmounted when polling invalidates its resource.
+    setState(current => ({ ...current, loading: true, error: '' }))
     load(controller.signal).then(
       data => { if (!controller.signal.aborted) setState({ loading: false, data, error: '' }) },
       error => { if (!controller.signal.aborted) setState({ loading: false, error: errorMessage(error) }) },

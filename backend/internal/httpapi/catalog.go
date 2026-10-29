@@ -14,6 +14,8 @@ type catalogAction func(context.Context, *catalog.Operation, *http.Request, http
 
 func (s *business) catalogRoutes(mux *http.ServeMux) {
 	root := "/api/v1/comercios/{comercio_id}"
+	mux.HandleFunc("GET "+root+"/eventos", s.catalogProtected(false, s.events))
+	mux.HandleFunc("GET "+root+"/sucursales/{sucursal_id}/eventos", s.catalogProtected(false, s.events))
 	mux.HandleFunc("GET "+root+"/categorias", s.catalogProtected(false, func(ctx context.Context, o *catalog.Operation, r *http.Request, w http.ResponseWriter) (any, int, error) {
 		v, e := o.Categories(ctx)
 		return v, 200, e
@@ -117,7 +119,15 @@ func (s *business) catalogProtected(mutation bool, action catalogAction) http.Ha
 		}
 		var data any
 		var code int
-		err = s.catalog.Within(ctx, sc.user.ID, r.PathValue("comercio_id"), r.PathValue("sucursal_id"), mutation, func(o *catalog.Operation) error { var e error; data, code, e = action(ctx, o, r, w); return e })
+		err = s.catalog.Within(ctx, sc.user.ID, r.PathValue("comercio_id"), r.PathValue("sucursal_id"), mutation, func(o *catalog.Operation) error {
+			var e error
+			if mutation {
+				data, code, e = executeIdempotent(ctx, w, r, o, func() (any, int, error) { return action(ctx, o, r, w) })
+			} else {
+				data, code, e = action(ctx, o, r, w)
+			}
+			return e
+		})
 		if err != nil {
 			s.failure(w, err)
 			return

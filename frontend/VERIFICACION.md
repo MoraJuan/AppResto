@@ -86,3 +86,15 @@ Capturas regeneradas en `test-results/plataforma-desktop.png`, `plataforma-mobil
 - Verified URL-based catalog views, reload, back/forward, disabled future modules, keyboard navigation and mobile menu.
 - Axe WCAG 2 A/AA and 2.1 AA checks passed. Orange sidebar ink uses `#020617`: `#0f172a` measured 4.42:1 on `#d9531e`, below 4.5:1.
 - Desktop and mobile screenshots inspected in `test-results/software-desktop.png`, `software-mobile-menu.png`, `catalogo-desktop.png` and `catalogo-mobile.png`.
+
+## Cierre frontend S01 - 2026-10-28
+
+Validacion de sincronizacion, idempotencia y borradores:
+
+| Comprobacion | Resultado |
+|---|---|
+| `npm run build` | TypeScript y Vite aprobados. |
+| `npx playwright test --config=playwright.mock.config.ts` | 5 pruebas aprobadas: evento nuevo con `recargar=false`, deduplicacion, recuperacion tras fallo de red, resume con cursor nuevo, borrador abierto preservado y clave nueva al cambiar payload. Estas pruebas aisladas complementan la integracion real; no la sustituyen. |
+| `npm test -- catalog.spec.ts organization.spec.ts` | 13 pruebas aprobadas con Chromium, API Go, PostgreSQL descartable `postgres-test` y Nginx; 7 de catalogo y 6 de organizacion. Sin reintentos. |
+
+La integracion verifico escrituras de catalogo y organizacion, clave/payload repetidos tras fallo de red, consulta real de eventos por comercio/sucursal, invalidacion, reconexion, cambio de contexto, permisos, sesion y build servido por Nginx. La base `postgres-test` se detuvo mediante el teardown. Los fixtures de catalogo incluyen propietarios sinteticos adicionales para no exceder el limite de autenticacion por email; solo existen en la base de pruebas.

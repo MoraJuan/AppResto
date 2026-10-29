@@ -1,9 +1,10 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useOutletContext } from 'react-router-dom'
 import { organizationApi } from './api'
 import { roleLabels, type CommerceAccess, type EmployeeRole, type Member, type MemberInput } from './types'
 import { useResource } from '../../shared/hooks/useResource'
-import { errorMessage } from '../../shared/api/client'
+import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import { ErrorNotice, Loading, Status } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
@@ -15,6 +16,7 @@ export function MembersPage() {
 function MembersWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const load = useCallback((signal: AbortSignal) => organizationApi.members(commerce.id, signal), [commerce.id])
   const resource = useResource(load)
+  useCommerceEvents(commerce.id, undefined, resource.reload)
   const [form, setForm] = useState<Member | 'new' | null>(null)
   const [search, setSearch] = useState('')
   const [success, setSuccess] = useState('')
@@ -34,12 +36,15 @@ function MemberForm({ commerceId, member, onClose, onSaved }: { commerceId: stri
   const [mode, setMode] = useState<'new' | 'existing'>('new')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pendingMutation = useRef<{ fingerprint: string; key: string; serializedBody: string } | null>(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget)
     setBusy(true); setError('')
     try {
       const role = String(data.get('rol')) as EmployeeRole
-      if (member) await organizationApi.updateMember(commerceId, member.id, { rol: role, activo: data.get('activo') === 'on' })
+      let pathMember = member?.id ?? null
+      let body: MemberInput | { rol: EmployeeRole; activo: boolean }
+      if (member) body = { rol: role, activo: data.get('activo') === 'on' }
       else {
         const input: MemberInput = { email: String(data.get('email')).trim(), rol: role }
         if (mode === 'new') {
@@ -47,10 +52,18 @@ function MemberForm({ commerceId, member, onClose, onSaved }: { commerceId: stri
           input.password = String(data.get('password'))
           if (Array.from(input.password).length < 12 || new TextEncoder().encode(input.password).length > 256) throw new Error('La contraseña requiere al menos 12 caracteres y hasta 256 bytes.')
         }
-        await organizationApi.createMember(commerceId, input)
+        body = input
       }
+      const fingerprint = JSON.stringify([commerceId, pathMember, body])
+      if (!pendingMutation.current || pendingMutation.current.fingerprint !== fingerprint) pendingMutation.current = { fingerprint, key: crypto.randomUUID(), serializedBody: JSON.stringify(body) }
+      const pending = pendingMutation.current
+      const [pendingCommerce, pendingMember] = JSON.parse(pending.fingerprint) as [string, string | null]
+      const retryBody = JSON.parse(pending.serializedBody)
+      if (pendingMember) await organizationApi.updateMember(pendingCommerce, pendingMember, retryBody, pending.key, pending.serializedBody)
+      else await organizationApi.createMember(pendingCommerce, retryBody, pending.key, pending.serializedBody)
+      pendingMutation.current = null
       onSaved()
-    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+    } catch (error) { if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingMutation.current = null; setError(errorMessage(error)) } finally { setBusy(false) }
   }
   return <Modal title={member ? 'Editar acceso' : 'Dar acceso a un empleado'} onClose={onClose} busy={busy}><form onSubmit={submit}>{error && <ErrorNotice message={error} />}<fieldset disabled={busy}>
     {member ? <div className="form-summary"><strong>{member.nombre}</strong><p>{member.email}</p></div> : <>

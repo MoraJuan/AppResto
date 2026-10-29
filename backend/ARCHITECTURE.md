@@ -74,3 +74,9 @@ Se reutiliza `auth.Service` con un repositorio de identidades/sesiones separado.
 Las funciones SQL de plataforma son una frontera privilegiada acotada. Tienen `search_path` fijo, no son ejecutables por PUBLIC y no conceden acceso directo a sus tablas al rol de la API. El alta y el cambio de estado se realizan con auditoría en la misma transacción PostgreSQL. El cambio de estado bloquea el comercio y compara el estado esperado; las altas comparten el bloqueo por email de los flujos existentes. Los servicios validan las entradas y entregan solo el hash de contraseña a persistencia.
 
 Las validaciones comunes del alta se encuentran en `organization.NormalizeOnboarding`, sin dependencias de persistencia. El alta CLI conserva sus tres registros de auditoría del comercio; el alta web de plataforma registra una operación agregada con autor de plataforma en `auditoria_plataforma`.
+
+## S01: idempotencia y eventos
+
+Las mutaciones de organización y catálogo aceptan `Idempotency-Key` opcional de 1 a 128 bytes ASCII visibles. La reserva, la mutación, la auditoría, el evento y la respuesta exitosa comparten transacción; el replay comprueba nuevamente la autorización y compara SHA-256 del objeto JSON normalizado. La clave se limita a comercio, actor, método y ruta; otro contenido devuelve 409.
+
+La auditoría crea invalidaciones mínimas en `evento_salida`. El worker de la API llama cada segundo a `publicar_eventos(100)` con el rol de aplicación; PostgreSQL usa `SKIP LOCKED`, reintentos con backoff y bloqueos de cursor por comercio hasta commit. Los endpoints de eventos autorizan comercio y sucursal activa; sin cursor entregan el cursor actual con `recargar: true`, y con cursor hasta 100 eventos y `hay_mas`. Los eventos de miembros se filtran para usuarios que no son propietarios y los de sucursal incluyen los compartidos.

@@ -1,9 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { docker, tools } from './docker'
-import { catalogOwnerEmail, catalogEmployeeEmail, apiContainer, apiOrigin, employeeEmail, nginxOrigin, origin, otherOwnerEmail, ownerEmail, password, webContainer } from './fixtures'
+import { catalogOwnerEmail, catalogEmployeeEmail, catalogOwnerEmail2, catalogOwnerEmail3, apiContainer, apiOrigin, employeeEmail, nginxOrigin, origin, otherOwnerEmail, ownerEmail, password, webContainer } from './fixtures'
 
-type Trade = { comercio_id: string; sucursal_id: string }
+type Trade = { comercio_id: string; sucursal_id: string; usuario_id: string }
 function createTrade(name: string, slug: string, email: string, person: string) {
   const output = tools(['go', 'run', './cmd/admin', 'alta', '--comercio', name, '--slug', slug, '--sucursal', 'Principal', '--nombre', person, '--email', email], `${password}\n`)
   return JSON.parse(output.slice(output.indexOf('{'))) as Trade
@@ -19,6 +20,12 @@ export default async function setup() {
   const b = createTrade('Resto Web Dos', 'resto-web-dos', ownerEmail, 'Propietario Web')
   const other = createTrade('Resto Ajeno', 'resto-web-ajeno', otherOwnerEmail, 'Otro propietario')
   const catalog = createTrade('Resto Catalogo', 'resto-catalogo', catalogOwnerEmail, 'Propietario Catalogo')
+  const catalogOwner2 = createTrade('Resto Auxiliar Dos', 'resto-auxiliar-dos', catalogOwnerEmail2, 'Propietario Catalogo Dos')
+  const catalogOwner3 = createTrade('Resto Auxiliar Tres', 'resto-auxiliar-tres', catalogOwnerEmail3, 'Propietario Catalogo Tres')
+  for (const auxiliary of [catalogOwner2, catalogOwner3]) {
+    const sql = `INSERT INTO miembro_comercio(id, comercio_id, usuario_id, rol) VALUES ('${randomUUID()}', '${catalog.comercio_id}', '${auxiliary.usuario_id}', 'propietario')`
+    docker(['compose', 'exec', '-T', 'postgres-test', 'psql', '-U', 'test_admin', '-d', 'app_resto_test', '-v', 'ON_ERROR_STOP=1', '-c', sql])
+  }
   mkdirSync(resolve('test-results'), { recursive: true })
   writeFileSync(resolve('test-results/fixtures.json'), JSON.stringify({ a, b, other, catalog }))
   docker(['compose', 'build', 'api'])

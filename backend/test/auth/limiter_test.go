@@ -8,8 +8,6 @@ import (
 	"app-resto/backend/internal/apperror"
 )
 
-import . "app-resto/backend/internal/auth"
-
 func TestLoginRateLimitIsAppliedThroughService(t *testing.T) {
 	t.Run("per email across IP addresses", func(t *testing.T) {
 		r := &authRepo{}

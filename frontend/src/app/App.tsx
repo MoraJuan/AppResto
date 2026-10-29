@@ -13,9 +13,13 @@ import { errorMessage } from '../shared/api/client'
 
 function CommercePicker() {
   const { session } = useSession()
-  return <section><div className="page-heading"><div><span className="eyebrow">ESPACIO DE TRABAJO</span><h1>Tus comercios</h1><p className="muted">Elegí el comercio con el que vas a trabajar.</p></div></div>
-    {session?.comercios.length ? <div className="commerce-grid">{session.comercios.map(commerce => <Link key={commerce.id} className="commerce-card" to={`/comercios/${commerce.id}/sucursales`}>
-      <span className="card-monogram" aria-hidden="true">{commerce.nombre.slice(0, 1).toUpperCase()}</span><span className="badge">{roleLabels[commerce.rol]}</span><h2>{commerce.nombre}</h2><p>{commerce.moneda} · {commerce.slug}</p><span className="card-link">Abrir comercio <span aria-hidden="true">→</span></span>
+
+  return <section><div className="page-heading"><div><span className="eyebrow">ESPACIO DE TRABAJO</span>
+            <h1>Tus comercios</h1><p className="muted">Elegí el comercio con el que vas a trabajar.</p></div></div>
+    {session?.comercios.length ? <div className="commerce-grid">{session.comercios.map(commerce => 
+              <Link key={commerce.id} className="commerce-card" to={`/comercios/${commerce.id}/sucursales`}>
+      <span className="card-monogram" aria-hidden="true">{commerce.nombre.slice(0, 1).toUpperCase()}</span>
+          <span className="badge">{roleLabels[commerce.rol]}</span><h2>{commerce.nombre}</h2><p>{commerce.moneda} · {commerce.slug}</p><span className="card-link">Abrir comercio <span aria-hidden="true">→</span></span>
     </Link>)}</div> : <div className="empty-state"><h2>No tenés comercios disponibles</h2><p>Pedile al propietario que revise tu acceso.</p></div>}
   </section>
 }

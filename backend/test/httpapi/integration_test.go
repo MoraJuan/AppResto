@@ -23,6 +23,7 @@ import (
 	db "app-resto/backend/internal/database/generated"
 	"app-resto/backend/internal/httpapi"
 	"app-resto/backend/internal/organization"
+	"app-resto/backend/internal/outbox"
 	"app-resto/backend/internal/security"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -196,6 +197,154 @@ func TestIntegration(t *testing.T) {
 	pathB := "/api/v1/comercios/" + b.ComercioID
 	ca := login(t, h, " OWNER-A@EXAMPLE.COM ")
 	cb := login(t, h, "owner-b@example.com")
+
+	t.Run("S01 idempotency and events", func(t *testing.T) {
+		cp, err := pgxpool.ParseConfig(appDSN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cp.MaxConns = 6
+		multi, err := pgxpool.NewWithConfig(ctx, cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer multi.Close()
+		bh, err := bootstrap.Business(multi, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler := httpapi.Handler(multi, bh)
+		keyed := func(c client, method, path, key string, body string) result {
+			r := httptest.NewRequest(method, path, strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Origin", origin)
+			r.Header.Set("X-CSRF-Token", c.csrf)
+			r.Header.Set("Idempotency-Key", key)
+			r.AddCookie(c.cookie)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			return result{code: w.Code, body: w.Body.Bytes()}
+		}
+		base := request(handler, ca, "GET", pathA+"/eventos", nil, false)
+		status(t, base, 200)
+		var initial struct {
+			Cursor   string `json:"cursor"`
+			Recargar bool   `json:"recargar"`
+		}
+		if err := json.Unmarshal(base.body, &initial); err != nil || !initial.Recargar {
+			t.Fatalf("bootstrap: %s", base.body)
+		}
+		p := pathA + "/categorias"
+		replies := make(chan result, 2)
+		for i := 0; i < 2; i++ {
+			go func() { replies <- keyed(ca, "POST", p, "concurrent-key", `{"nombre":"Categoria concurrente"}`) }()
+		}
+		r1, r2 := <-replies, <-replies
+		status(t, r1, 201)
+		status(t, r2, 201)
+		if !bytes.Equal(r1.body, r2.body) {
+			t.Fatal("replay body mismatch")
+		}
+		if scalar(t, ap, "SELECT count(*) FROM categoria_producto WHERE comercio_id=$1 AND nombre='Categoria concurrente'", a.ComercioID) != 1 {
+			t.Fatal("duplicate mutation")
+		}
+		if scalar(t, ap, "SELECT count(*) FROM auditoria WHERE comercio_id=$1 AND entidad='categoria_producto'", a.ComercioID) != 1 {
+			t.Fatal("duplicate audit")
+		}
+		upperPath := "/api/v1/comercios/" + strings.ToUpper(a.ComercioID) + "/categorias"
+		upper := keyed(ca, "POST", upperPath, "concurrent-key", `{"nombre":"Categoria concurrente"}`)
+		status(t, upper, 201)
+		if !bytes.Equal(r1.body, upper.body) {
+			t.Fatal("UUID path case changed idempotency scope")
+		}
+		status(t, keyed(ca, "POST", p, "concurrent-key", `{"nombre":"Otro"}`), 409)
+		status(t, keyed(ca, "POST", p, "invalid key", `{"nombre":"Otro"}`), 400)
+		if _, err = ap.Exec(ctx, `CREATE FUNCTION test_s01_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'failure'; END $$; CREATE TRIGGER test_s01_fail BEFORE INSERT ON evento_salida FOR EACH ROW EXECUTE FUNCTION test_s01_fail()`); err != nil {
+			t.Fatal(err)
+		}
+		failed := keyed(ca, "POST", p, "rollback-key", `{"nombre":"Rollback"}`)
+		status(t, failed, 500)
+		if _, err = ap.Exec(ctx, `DROP TRIGGER test_s01_fail ON evento_salida; DROP FUNCTION test_s01_fail()`); err != nil {
+			t.Fatal(err)
+		}
+		if scalar(t, ap, "SELECT count(*) FROM clave_idempotencia WHERE clave='rollback-key'") != 0 || scalar(t, ap, "SELECT count(*) FROM categoria_producto WHERE nombre='Rollback'") != 0 {
+			t.Fatal("failed event did not roll back")
+		}
+		status(t, keyed(ca, "POST", p, "rollback-key", `{"nombre":"Rollback"}`), 201)
+
+		if _, err = ap.Exec(ctx, `CREATE FUNCTION test_s01_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'failure'; END $$; CREATE TRIGGER test_s01_audit_fail BEFORE INSERT ON auditoria FOR EACH ROW EXECUTE FUNCTION test_s01_audit_fail()`); err != nil {
+			t.Fatal(err)
+		}
+		status(t, keyed(ca, "POST", p, "audit-rollback", `{"nombre":"Audit rollback"}`), 500)
+		if _, err = ap.Exec(ctx, `DROP TRIGGER test_s01_audit_fail ON auditoria; DROP FUNCTION test_s01_audit_fail()`); err != nil {
+			t.Fatal(err)
+		}
+		if scalar(t, ap, "SELECT count(*) FROM clave_idempotencia WHERE clave='audit-rollback'") != 0 || scalar(t, ap, "SELECT count(*) FROM categoria_producto WHERE nombre='Audit rollback'") != 0 {
+			t.Fatal("failed audit did not roll back")
+		}
+
+		runWorker := func() {
+			workerCtx, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				outbox.Run(workerCtx, multi, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			}()
+			deadline := time.Now().Add(5 * time.Second)
+			for scalar(t, ap, "SELECT count(*) FROM evento_salida WHERE comercio_id=$1 AND cursor IS NULL", a.ComercioID) > 0 {
+				if time.Now().After(deadline) {
+					cancel()
+					<-done
+					t.Fatal("worker did not publish")
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("worker did not stop")
+			}
+		}
+		runWorker()
+
+		resultEvents := request(handler, ca, "GET", pathA+"/eventos?cursor="+initial.Cursor, nil, false)
+		status(t, resultEvents, 200)
+		var page struct {
+			Eventos []struct {
+				Entidad string `json:"entidad"`
+			} `json:"eventos"`
+			Recargar bool `json:"recargar"`
+		}
+		if err = json.Unmarshal(resultEvents.body, &page); err != nil || page.Recargar || len(page.Eventos) < 2 {
+			t.Fatalf("events: %s", resultEvents.body)
+		}
+		status(t, request(handler, ca, "GET", pathA+"/sucursales/"+b.SucursalID+"/eventos", nil, false), 404)
+		status(t, request(handler, cb, "GET", pathA+"/eventos", nil, false), 403)
+
+		branchCreated := request(handler, ca, "POST", pathA+"/sucursales", map[string]any{"nombre": "Temporal", "zona_horaria": "UTC", "corte_dia_operativo": "00:00"}, true)
+		status(t, branchCreated, 201)
+		branchPath := pathA + "/sucursales/" + objectID(t, branchCreated)
+		status(t, request(handler, ca, "PATCH", branchPath, map[string]any{"activo": false}, true), 200)
+		status(t, request(handler, ca, "GET", branchPath+"/eventos", nil, false), 404)
+
+		org1 := keyed(ca, "PATCH", pathA, "organization-key", `{"nombre":"Nuevo nombre"}`)
+		status(t, org1, 200)
+		runWorker()
+		org2 := keyed(ca, "PATCH", pathA, "organization-key", `{"nombre":"Nuevo nombre"}`)
+		status(t, org2, 200)
+		if !bytes.Equal(org1.body, org2.body) {
+			t.Fatal("organization replay mismatch")
+		}
+		member := request(handler, ca, "POST", pathA+"/miembros", map[string]any{"email": "s01-member@example.com", "nombre": "S01", "password": password, "rol": "encargado"}, true)
+		status(t, member, 201)
+		employeeClient := login(t, handler, "s01-member@example.com")
+		status(t, keyed(employeeClient, "POST", p, "permission-key", `{"nombre":"Permisos"}`), 201)
+		if _, err = ap.Exec(ctx, `UPDATE miembro_comercio SET rol='mozo' WHERE comercio_id=$1 AND usuario_id=(SELECT id FROM usuario WHERE email='s01-member@example.com')`, a.ComercioID); err != nil {
+			t.Fatal(err)
+		}
+		status(t, keyed(employeeClient, "POST", p, "permission-key", `{"nombre":"Permisos"}`), 403)
+	})
 
 	t.Run("atomic alta and existing identity", func(t *testing.T) {
 		var beforeHash string

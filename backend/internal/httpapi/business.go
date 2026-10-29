@@ -1,3 +1,6 @@
+// Registra y maneja las rutas HTTP para la API de negocio, incluyendo autenticación,
+// gestión de comercios, sucursales y miembros.
+
 package httpapi
 
 import (
@@ -171,7 +174,11 @@ func (s *business) protected(owner bool, op operation) http.HandlerFunc {
 		var status int
 		err = s.organization.Within(ctx, sc.user.ID, r.PathValue("comercio_id"), owner, func(org *organization.Operation) error {
 			var err error
-			data, status, err = op(ctx, org, sc, w, r)
+			if r.Method != http.MethodGet {
+				data, status, err = executeIdempotent(ctx, w, r, org, func() (any, int, error) { return op(ctx, org, sc, w, r) })
+			} else {
+				data, status, err = op(ctx, org, sc, w, r)
+			}
 			return err
 		})
 		if err != nil {

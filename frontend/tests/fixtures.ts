@@ -10,3 +10,5 @@ export const nginxOrigin = 'http://127.0.0.1:5175'
 
 export const catalogOwnerEmail = 'catalog-owner-web@example.test'
 export const catalogEmployeeEmail = 'catalog-employee-web@example.test'
+export const catalogOwnerEmail2 = 'catalog-owner-web-2@example.test'
+export const catalogOwnerEmail3 = 'catalog-owner-web-3@example.test'

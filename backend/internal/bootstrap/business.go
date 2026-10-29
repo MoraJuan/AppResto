@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Business crea y configura los componentes del negocio.
 func Business(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 	passwords := security.NewPasswords()
 	authentication, err := auth.New(authpg.New(pool), passwords, cfg.SessionTTL)

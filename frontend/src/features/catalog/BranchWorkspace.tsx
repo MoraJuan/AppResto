@@ -4,7 +4,8 @@ import { useSession } from '../auth/SessionProvider'
 import type { CommerceAccess } from '../organization/types'
 import { catalogApi, type Catalog, type Category, type Product, type Variant } from './api'
 import { useResource } from '../../shared/hooks/useResource'
-import { errorMessage } from '../../shared/api/client'
+import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import { Breadcrumbs, FutureModules, WorkspaceSidebar } from '../../shared/ui/WorkspaceNavigation'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
@@ -21,6 +22,7 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
  const { session, logout } = useSession()
  const load = useCallback((signal: AbortSignal) => catalogApi.load(commerce.id, branchId, signal), [commerce.id, branchId])
  const resource = useResource(load)
+ useCommerceEvents(commerce.id, branchId, resource.reload)
  const [editor, setEditor] = useState<Editor | null>(null)
  const [search, setSearch] = useState('')
  const [category, setCategory] = useState('')
@@ -34,7 +36,7 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
  const canManage = commerce.rol === 'propietario' || commerce.rol === 'encargado'
  const main = useRef<HTMLElement>(null)
  useEffect(() => { main.current?.focus() }, [])
- const data = resource.error || resource.loading ? undefined : resource.data
+ const data = resource.data
  const offerFor = (id: string) => data?.ofertas.find(o => o.variante_id === id)
  const statusFor = (id: string) => { const offer = offerFor(id); return !offer ? 'unconfigured' : offer.disponibilidad_efectiva ? 'available' : 'unavailable' }
  const statusLabel = (id: string) => ({ unconfigured: 'Sin configurar', available: 'Disponible', unavailable: 'No disponible' })[statusFor(id)]
@@ -96,6 +98,7 @@ function CatalogForm({ editor, data, commerceId, branchId, onClose, onSaved }: {
  const [available, setAvailable] = useState(offer?.disponible ?? true)
  const [busy, setBusy] = useState(false)
  const [error, setError] = useState('')
+ const pendingMutation = useRef<{ fingerprint: string; key: string; serializedBody: string } | null>(null)
  const title = editor.kind === 'category' ? value ? 'Editar categoría' : 'Nueva categoría' : editor.kind === 'product' ? value ? 'Editar producto' : 'Nuevo producto' : editor.kind === 'variant' ? value ? 'Editar presentación' : 'Agregar presentación' : 'Precio y disponibilidad'
  const submit = async (e: FormEvent) => {
   e.preventDefault(); if (busy) return; setError(''); setBusy(true)
@@ -105,8 +108,15 @@ function CatalogForm({ editor, data, commerceId, branchId, onClose, onSaved }: {
    else if (editor.kind === 'product') { path = `productos${value ? `/${value.id}` : ''}`; body = { nombre: name, categoria_id: category, descripcion: description.trim() || null, tipo: type, activo: active } }
    else if (editor.kind === 'variant') { path = value ? `variantes/${value.id}` : `productos/${editor.product.id}/variantes`; body = { nombre: name, sku: sku.trim() || null, unidad: unit, activo: active } }
    else { path = `sucursales/${branchId}/ofertas/${editor.variant.id}`; method = 'PUT'; body = { precio: price.replace(',', '.'), disponible: available } }
-   await catalogApi.save(commerceId, path, body, method); onSaved()
-  } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+   const fingerprint = JSON.stringify([commerceId, path, method, body])
+   if (!pendingMutation.current || pendingMutation.current.fingerprint !== fingerprint) pendingMutation.current = { fingerprint, key: crypto.randomUUID(), serializedBody: JSON.stringify(body) }
+   const pending = pendingMutation.current
+   const [pendingCommerce, pendingPath, pendingMethod] = JSON.parse(pending.fingerprint) as [string, string, 'POST' | 'PATCH' | 'PUT']
+   await catalogApi.save(pendingCommerce, pendingPath, JSON.parse(pending.serializedBody), pendingMethod, pending.key, pending.serializedBody)
+   pendingMutation.current = null
+
+   onSaved()
+  } catch (e) { if (e instanceof ApiError && e.status >= 400 && e.status < 500) pendingMutation.current = null; setError(errorMessage(e)) } finally { setBusy(false) }
  }
  return <Modal title={title} onClose={onClose} busy={busy}><form className="form" onSubmit={submit}>
   <p className="muted small">{editor.kind === 'offer' ? `Estos cambios se aplican únicamente a ${data.sucursal.nombre}.` : sharedWarning}</p>

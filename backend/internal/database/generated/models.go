@@ -53,6 +53,18 @@ type CategoriaProducto struct {
 	ActualizadoEn pgtype.Timestamptz
 }
 
+type ClaveIdempotencium struct {
+	ComercioID pgtype.UUID
+	ActorID    pgtype.UUID
+	Metodo     string
+	Ruta       string
+	Clave      string
+	Huella     []byte
+	EstadoHttp pgtype.Int4
+	Respuesta  []byte
+	CreadoEn   pgtype.Timestamptz
+}
+
 type Comercio struct {
 	ID            pgtype.UUID
 	Nombre        string
@@ -63,6 +75,26 @@ type Comercio struct {
 	Estado        string
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
+}
+
+type CursorComercio struct {
+	ComercioID pgtype.UUID
+	Ultimo     int64
+}
+
+type EventoSalida struct {
+	ID               pgtype.UUID
+	ComercioID       pgtype.UUID
+	SucursalID       pgtype.UUID
+	AuditoriaID      pgtype.UUID
+	Tipo             string
+	Entidad          string
+	EntidadID        pgtype.UUID
+	Cursor           pgtype.Int8
+	CreadoEn         pgtype.Timestamptz
+	PublicadoEn      pgtype.Timestamptz
+	Intentos         int32
+	SiguienteIntento pgtype.Timestamptz
 }
 
 type MiembroComercio struct {

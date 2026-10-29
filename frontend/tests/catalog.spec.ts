@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { catalogEmployeeEmail as employeeEmail, nginxOrigin, catalogOwnerEmail as ownerEmail, password } from './fixtures'
+import { catalogEmployeeEmail as employeeEmail, nginxOrigin, catalogOwnerEmail as ownerEmail, catalogOwnerEmail2, catalogOwnerEmail3, password } from './fixtures'
 
 function fixtures() { const all = JSON.parse(readFileSync('test-results/fixtures.json', 'utf8')) as { catalog: { comercio_id: string; sucursal_id: string }; other: { comercio_id: string; sucursal_id: string } }; return { a: all.catalog, other: all.other } }
 async function login(page: Page, email = ownerEmail, base = '') {
@@ -16,7 +16,7 @@ async function accessible(page: Page) { expect((await new AxeBuilder({ page }).w
 
 test('catálogo real: entrada, categorías, productos, variantes y ofertas independientes por sucursal', async ({ page }) => {
  const { a } = fixtures(); const branchUrl = `/comercios/${a.comercio_id}/sucursales/${a.sucursal_id}`
- await login(page)
+ await login(page, catalogOwnerEmail2)
  await page.getByRole('link').filter({ hasText: 'resto-catalogo' }).click()
  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Principal', exact: true }) }).getByRole('link', { name: 'Abrir software' }).click()
  await expect(page).toHaveURL(new RegExp(`${a.sucursal_id}$`))
@@ -132,7 +132,7 @@ test('catálogo: empleado consulta, comercio ajeno bloqueado y ruta servida por 
 
 test('catálogo: error de conexión conserva formulario y permite reintentar', async ({ page }) => {
  const { a } = fixtures(); const url = `/comercios/${a.comercio_id}/sucursales/${a.sucursal_id}`
- await login(page)
+ await login(page, catalogOwnerEmail3)
  await page.goto(url)
  await page.getByRole('button', { name: 'Nuevo producto' }).click()
  await page.getByLabel('Nombre del producto').fill('Sin conexión')
@@ -148,6 +148,41 @@ test('catálogo: error de conexión conserva formulario y permite reintentar', a
  await page.unroute('**/catalogo')
  await page.getByRole('button', { name: 'Volver a intentar' }).click()
  await expect(page.getByRole('heading', { name: 'Café compartido', exact: true })).toBeVisible()
+})
+
+test('catálogo reintenta con la misma clave y payload después de un fallo de red', async ({ page }) => {
+ const { a } = fixtures(); await login(page); await page.goto(`/comercios/${a.comercio_id}/sucursales/${a.sucursal_id}`)
+ await page.getByRole('button', { name: 'Nuevo producto' }).click()
+ await page.getByLabel('Nombre del producto').fill('Retry idempotente')
+ const attempts: { key: string | undefined; body: string | null }[] = []; let fail = true
+ await page.route(`**/comercios/${a.comercio_id}/productos`, async route => {
+  if (route.request().method() !== 'POST') return route.continue()
+  attempts.push({ key: route.request().headers()['idempotency-key'], body: route.request().postData() })
+  if (fail) { fail = false; return route.abort() }
+  return route.continue()
+ })
+ await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
+ await expect(page.getByRole('alert')).toContainText('No pudimos conectar')
+ await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
+ await expect(page.getByRole('dialog')).toHaveCount(0)
+ expect(attempts).toHaveLength(2); expect(attempts[0].key).toBeTruthy(); expect(attempts[1]).toEqual(attempts[0])
+})
+
+test('eventos invalidan el recurso y la reconexión reinicia el bootstrap', async ({ page }) => {
+ const { a } = fixtures(); const eventUrl = `**/comercios/${a.comercio_id}/sucursales/${a.sucursal_id}/eventos*`
+ let catalogReads = 0; let eventReads = 0
+ await page.route('**/catalogo', async route => { catalogReads++; await route.continue() })
+ await page.route(eventUrl, async route => {
+  const url = new URL(route.request().url()); const cursor = url.searchParams.get('cursor'); eventReads++
+  if (eventReads === 1) return route.fulfill({ json: { eventos: [], cursor: '10', recargar: false, hay_mas: false } })
+  if (eventReads === 2) return route.fulfill({ json: { eventos: [{ id: 'evt-1', cursor: '11', tipo: 'actualizado', entidad: 'producto', entidad_id: 'p1', sucursal_id: a.sucursal_id }], cursor: '11', recargar: false, hay_mas: false } })
+  return route.fulfill({ json: { eventos: [], cursor: cursor ?? '12', recargar: false, hay_mas: false } })
+ })
+ await login(page); await page.goto(`/comercios/${a.comercio_id}/sucursales/${a.sucursal_id}`)
+ await expect.poll(() => catalogReads).toBeGreaterThan(1); await expect.poll(() => eventReads).toBeGreaterThanOrEqual(2)
+ await expect(page.getByRole('heading', { name: 'Catálogo de la sucursal' })).toBeVisible()
+ const beforeReconnect = eventReads; await page.evaluate(() => window.dispatchEvent(new Event('online')))
+ await expect.poll(() => eventReads).toBeGreaterThan(beforeReconnect)
 })
 
 test('cambiar de sucursal cancela la lectura anterior y conserva las ofertas del nuevo local', async ({ page }) => {

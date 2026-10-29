@@ -8,5 +8,5 @@ export type Offer = { id: string; variante_id: string; precio: string; disponibl
 export type Catalog = { sucursal: Branch; categorias: Category[]; productos: Product[]; ofertas: Offer[] }
 export const catalogApi = {
  load: (commerce: string, branch: string, signal: AbortSignal) => request<Catalog>(`/comercios/${commerce}/sucursales/${branch}/catalogo`, { signal }),
- save: (commerce: string, resource: string, body: unknown, method: 'POST' | 'PATCH' | 'PUT') => request(`/comercios/${commerce}/${resource}`, { method, body }),
+ save: (commerce: string, resource: string, body: unknown, method: 'POST' | 'PATCH' | 'PUT', idempotencyKey: string, serializedBody: string) => request(`/comercios/${commerce}/${resource}`, { method, body, idempotencyKey, serializedBody }),
 }

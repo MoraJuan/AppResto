@@ -12,6 +12,8 @@ type Options = {
   body?: unknown
   signal?: AbortSignal
   notifyUnauthorized?: boolean
+  idempotencyKey?: string
+  serializedBody?: string
 }
 export function createApiClient(base: string, namespace: string) {
   let csrfToken = ''
@@ -25,6 +27,7 @@ export function createApiClient(base: string, namespace: string) {
     const headers = new Headers({ Accept: 'application/json' })
     if (options.body !== undefined) headers.set('Content-Type', 'application/json')
     if (options.method && options.method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken)
+    if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
     let response: Response
     const timeout = AbortSignal.timeout(15_000)
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
@@ -34,7 +37,7 @@ export function createApiClient(base: string, namespace: string) {
         credentials: 'same-origin',
         headers,
         signal,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: options.body === undefined ? undefined : options.serializedBody ?? JSON.stringify(options.body),
       })
     } catch (error) {
       if (options.signal?.aborted) throw error
