@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from '../auth/SessionProvider'
 import type { CommerceAccess } from '../organization/types'
 import { catalogApi, type Catalog, type Category, type Product, type Variant } from './api'
@@ -9,6 +9,7 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { Breadcrumbs, FutureModules, WorkspaceSidebar } from '../../shared/ui/WorkspaceNavigation'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
+import { invalidateBranchResources } from '../service/useBranchRefresh'
 
 type Editor = { kind: 'category'; value?: Category } | { kind: 'product'; value?: Product } | { kind: 'variant'; product: Product; value?: Variant } | { kind: 'offer'; product: Product; variant: Variant }
 const sharedWarning = 'Las categorías, productos y presentaciones se comparten entre las sucursales de este comercio.'
@@ -22,12 +23,15 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
  const { session, logout } = useSession()
  const load = useCallback((signal: AbortSignal) => catalogApi.load(commerce.id, branchId, signal), [commerce.id, branchId])
  const resource = useResource(load)
- useCommerceEvents(commerce.id, branchId, resource.reload)
+ useCommerceEvents(commerce.id, branchId, () => { resource.reload(); invalidateBranchResources(commerce.id, branchId) })
  const [editor, setEditor] = useState<Editor | null>(null)
  const [search, setSearch] = useState('')
  const [category, setCategory] = useState('')
  const [availability, setAvailability] = useState('all')
  const [searchParams, setSearchParams] = useSearchParams()
+ const location = useLocation()
+ const branchPath = `/comercios/${commerce.id}/sucursales/${branchId}`
+ const isCatalog = location.pathname === branchPath
  const section = searchParams.get('vista') === 'categorias' ? 'categories' : 'products'
  const setSection = (value: 'products' | 'categories') => { const next = new URLSearchParams(searchParams); next.set('vista', value === 'categories' ? 'categorias' : 'productos'); setSearchParams(next) }
  const [notice, setNotice] = useState('')
@@ -46,15 +50,16 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
  return <div className="app-shell branch-workspace"><a className="skip-link" href="#branch-main">Ir al contenido</a>
   <WorkspaceSidebar software>
    <nav aria-label="Navegación del software">
-    <FutureModules title="OPERACIÓN" modules={['Mesas', 'Pedidos', 'Cocina']} />
+    <div className="navigation-group"><p className="sidebar-label">OPERACIÓN</p><Link className={location.pathname.endsWith('/mesas') ? 'active' : ''} aria-current={location.pathname.endsWith('/mesas') ? 'page' : undefined} to={{ pathname: `${branchPath}/mesas`, search: location.search }}>Mesas</Link><Link className={location.pathname.includes('/pedidos') ? 'active' : ''} aria-current={location.pathname.includes('/pedidos') ? 'page' : undefined} to={{ pathname: `${branchPath}/pedidos`, search: location.search }}>Pedidos</Link><FutureModules title="" modules={['Cocina']} /></div>
     <FutureModules title="VENTAS Y CAJA" modules={['Cobros', 'Caja', 'Gastos']} />
-    <div className="navigation-group"><p className="sidebar-label">PRODUCTOS</p><Link className="active" aria-current="page" to={{ pathname: `/comercios/${commerce.id}/sucursales/${branchId}`, search: searchParams.toString() }}>Catálogo</Link><FutureModules title="" modules={['Stock', 'Carta QR']} /></div>
+    <div className="navigation-group"><p className="sidebar-label">PRODUCTOS</p><Link className={isCatalog ? 'active' : ''} aria-current={isCatalog ? 'page' : undefined} to={{ pathname: branchPath, search: location.search }}>Catálogo</Link><FutureModules title="" modules={['Stock', 'Carta QR']} /></div>
     <FutureModules title="ANÁLISIS" modules={['Reportes']} />
    </nav>
    <div className="sidebar-foot"><Link to={`/comercios/${commerce.id}/sucursales`}>Volver a administración</Link></div>
   </WorkspaceSidebar>
   <div className="workspace"><header className="topbar"><div><span className="small muted">SOFTWARE · SUCURSAL</span><strong>{commerce.nombre} · {data?.sucursal.nombre ?? (resource.error ? 'No disponible' : 'Cargando…')}</strong><Link className="context-link" to={`/comercios/${commerce.id}/sucursales`}>Cambiar sucursal</Link></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><button className="button secondary" disabled={exiting} onClick={exit}>{exiting ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
    <main id="branch-main" className="main-content" tabIndex={-1} ref={main}>
+   {!isCatalog ? <Outlet context={commerce} /> : <>
     <Breadcrumbs><Link to="/comercios">Mis comercios</Link><span aria-hidden="true">/</span><Link to={`/comercios/${commerce.id}/sucursales`}>{commerce.nombre}</Link><span aria-hidden="true">/</span><Link to={`/comercios/${commerce.id}/sucursales`}>Sucursales</Link><span aria-hidden="true">/</span><span>{data?.sucursal.nombre ?? 'Sucursal'}</span><span aria-hidden="true">/</span><span>Catálogo</span><span aria-hidden="true">/</span><span aria-current="page">{section === 'categories' ? 'Categorías' : 'Productos'}</span></Breadcrumbs>
     {exitError && <ErrorNotice message={exitError} />}
     <div className="page-heading"><div><span className="eyebrow">CARTA Y PRODUCTOS</span><h1>Catálogo de la sucursal</h1><p className="muted">Precios y disponibilidad de {data?.sucursal.nombre ?? 'este local'}.</p></div>{canManage && data && <button className="button primary" onClick={() => open(section === 'categories' ? { kind: 'category' } : { kind: 'product' })}>{section === 'categories' ? 'Nueva categoría' : 'Nuevo producto'}</button>}</div>
@@ -78,6 +83,7 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
      </>}
     </>}
     {editor && data && <CatalogForm key={JSON.stringify(editor)} editor={editor} data={data} commerceId={commerce.id} branchId={branchId} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setNotice('Cambios guardados.'); resource.reload() }} />}
+   </>}
    </main>
   </div>
  </div>
