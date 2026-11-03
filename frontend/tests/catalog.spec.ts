@@ -214,16 +214,15 @@ test('cambiar de sucursal cancela la lectura anterior y conserva las ofertas del
 })
 
 
-test('software: stable context, future modules, URL views and mobile menu', async ({ page }) => {
+test('software: stable context, sidebar, URL views and mobile menu', async ({ page }) => {
  const { a } = fixtures()
  const url = `/comercios/${a.comercio_id}/sucursales/${a.sucursal_id}`
  await login(page)
  await page.goto(url)
  await expect(page.getByRole('heading', { name: 'Catálogo de la sucursal' })).toBeVisible()
  await expect(page.locator('.software-sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
- const future = page.locator('.future-module')
- await expect(future).toHaveCount(4)
- for (const button of await future.all()) { await expect(button).toBeDisabled(); await expect(button).toContainText('Próximamente') }
+ await expect(page.locator('.future-module')).toHaveCount(0)
+ await expect(page.getByText('Próximamente')).toHaveCount(0)
  await expect(page.locator('.software-sidebar a[aria-current="page"]')).toHaveText('Catálogo')
  await page.locator('.software-sidebar a[aria-current="page"]').focus()
  await page.keyboard.press('Tab')

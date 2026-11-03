@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: App Resto
-  version: 0.6.0
+  version: 0.7.0
   description: Organización, acceso y catálogo por sucursal. Cookie revocable. Escrituras requieren Origin autorizado y, excepto
     login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy.
 servers:
@@ -1334,6 +1334,43 @@ paths:
         '200': {description: Sesion abierta o null, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/CajaActual'}], nullable: true}}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/comercios/{comercio_id}/medios-pago:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}]
+    get:
+      operationId: listarMediosPago
+      responses:
+        '200': {description: Medios integrados y personalizados del comercio, content: {application/json: {schema: {type: object, required: [items, total, page, page_size], properties: {items: {type: array, items: {type: object, required: [id, nombre, clase, activo, integrado, editable, version], properties: {id: {type: string, format: uuid}, nombre: {type: string}, clase: {type: string, enum: [efectivo, otro]}, activo: {type: boolean}, integrado: {type: boolean}, editable: {type: boolean}, version: {type: integer, format: int64}}}}, total: {type: integer}, page: {type: integer, example: 1}, page_size: {type: integer}}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: crearMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [nombre, clase], properties: {nombre: {type: string, minLength: 1, maxLength: 80}, clase: {type: string, enum: [efectivo, otro]}}}}}}
+      responses: {'201': {description: Medio creado, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+  /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {name: medio_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    put:
+      operationId: actualizarMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [version_esperada], properties: {nombre: {type: string, minLength: 1, maxLength: 80}, activo: {type: boolean}, version_esperada: {type: integer, minimum: 1}}}}}}
+      responses: {'200': {description: Medio actualizado, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+    patch:
+      operationId: parchearMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [version_esperada], properties: {nombre: {type: string, minLength: 1, maxLength: 80}, activo: {type: boolean}, version_esperada: {type: integer, minimum: 1}}}}}}
+      responses: {'200': {description: Medio actualizado, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+    delete:
+      operationId: desactivarMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [version_esperada], properties: {version_esperada: {type: integer, minimum: 1}}}}}}
+      responses: {'200': {description: Medio desactivado preservando snapshots históricos, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/movimientos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    post:
+      operationId: registrarMovimientoManualCaja
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [sesion_id, version_esperada, tipo, medio_id, importe, motivo], properties: {sesion_id: {type: string, format: uuid}, version_esperada: {type: integer, minimum: 1}, tipo: {type: string, enum: [ingreso, egreso]}, medio_id: {type: string, format: uuid}, importe: {type: string, pattern: '^\\d+(\\.\\d{1,2})?$'}, motivo: {type: string, minLength: 3, maxLength: 240}, referencia: {type: string, maxLength: 120}}}}}}
+      responses: {'201': {description: Movimiento manual persistido y version de sesión actualizada, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
   /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/abrir:
     parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
     post:
@@ -1370,6 +1407,42 @@ paths:
       responses:
         '200': {description: Cuenta y movimientos de caja actualizados atomically, content: {application/json: {schema: {type: object}}}}
         '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ventas:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryQ'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryChannel'}, {$ref: '#/components/parameters/HistoryMedium'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: listarVentasHistoricas
+      summary: Atenciones abiertas, cerradas y canceladas por sucursal
+      responses: {'200': {description: Página con importes como strings decimales, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ventas/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}]
+    get:
+      operationId: obtenerVentaHistorica
+      summary: Pedido, cuenta, pagos, comandas y auditoría de la atención
+      responses: {'200': {description: Detalle de venta con UUIDs string y versiones number, content: {application/json: {schema: {$ref: '#/components/schemas/VentaHistorica'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pagos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryQ'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryChannel'}, {$ref: '#/components/parameters/HistoryMedium'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: listarPagosHistoricos
+      summary: Pagos y reembolsos, incluidos los de cajas cerradas
+      responses: {'200': {description: Página con importes como strings decimales, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pagos/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}]
+    get:
+      operationId: obtenerPagoHistorico
+      summary: Pago con responsable y vínculos de pedido y sesión
+      responses: {'200': {description: Detalle; no se inventan referencias ausentes, content: {application/json: {schema: {$ref: '#/components/schemas/PagoHistorico'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/sesiones:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: listarSesionesCaja
+      summary: Sesiones de caja abiertas y cerradas con conciliación
+      responses: {'200': {description: Página, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/sesiones/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: obtenerSesionCaja
+      summary: Conciliación, medios y movimientos vinculados a pago y pedido
+      responses: {'200': {description: Detalle con valores monetarios como strings, content: {application/json: {schema: {$ref: '#/components/schemas/SesionCajaHistorica'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
 components:
   securitySchemes:
     platformCookie:
@@ -1437,6 +1510,45 @@ components:
         minimum: 1
         maximum: 100
         default: 100
+    HistoryID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    HistoryQ:
+      name: q
+      in: query
+      schema: {type: string, maxLength: 120}
+    HistoryState:
+      name: estado
+      in: query
+      schema: {type: string, enum: [abierta, cerrada, cancelada, cobrado, reembolso]}
+    HistoryChannel:
+      name: canal
+      in: query
+      schema: {type: string, enum: [salon, mostrador, retiro]}
+    HistoryMedium:
+      name: medio
+      in: query
+      schema: {type: string, enum: [efectivo, debito, credito, transferencia, billetera]}
+    HistoryFrom:
+      name: desde
+      in: query
+      description: Fecha inclusiva según el calendario local de la sucursal
+      schema: {type: string, format: date}
+    HistoryUntil:
+      name: hasta
+      in: query
+      description: Fecha inclusiva según el calendario local de la sucursal
+      schema: {type: string, format: date}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+    PageSize:
+      name: page_size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
     SucursalID:
       name: sucursal_id
       in: path
@@ -1557,6 +1669,56 @@ components:
               hay_mas:
                 type: boolean
   schemas:
+    HistoryPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items: {type: array, items: {type: object, additionalProperties: true}}
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
+    VentaHistorica:
+      type: object
+      required: [pedido, cuenta, pagos, comandas, auditoria]
+      properties:
+        pedido: {type: object, additionalProperties: true}
+        cuenta: {type: object, nullable: true, additionalProperties: true}
+        pagos: {type: array, items: {$ref: '#/components/schemas/PagoHistorico'}}
+        comandas: {type: array, items: {type: object, additionalProperties: true}}
+        auditoria: {type: array, items: {type: object, additionalProperties: true}}
+    PagoHistorico:
+      type: object
+      required: [id, pedido_id, cuenta_id, fecha, medio, importe, registrado_por_id, caja_id, sesion_caja_id, caja_nombre, tipo, estado]
+      properties:
+        id: {type: string, format: uuid}
+        pedido_id: {type: string, format: uuid}
+        pedido_numero: {type: integer, format: int64}
+        nombre_contacto: {type: string, nullable: true}
+        cuenta_id: {type: string, format: uuid}
+        fecha: {type: string, format: date-time}
+        medio: {type: string, enum: [efectivo, debito, credito, transferencia, billetera]}
+        importe: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
+        registrado_por_id: {type: string, format: uuid}
+        responsable_nombre: {type: string, nullable: true}
+        caja_id: {type: string, format: uuid}
+        sesion_caja_id: {type: string, format: uuid}
+        caja_nombre: {type: string}
+        tipo: {type: string, enum: [cobro, reembolso]}
+        estado: {type: string, enum: [cobrado, reembolso]}
+        referencia: {type: string}
+    SesionCajaHistorica:
+      type: object
+      required: [sesion, esperado, declarado, diferencia, medios, movimientos, movimientos_total, page, page_size]
+      properties:
+        sesion: {type: object, additionalProperties: true}
+        esperado: {type: string}
+        declarado: {type: string, nullable: true}
+        diferencia: {type: string, nullable: true}
+        medios: {type: object, additionalProperties: {type: string}}
+        movimientos: {type: array, items: {type: object, additionalProperties: true}}
+        movimientos_total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
     PlatformSession:
       type: object
       additionalProperties: false
@@ -2444,6 +2606,7 @@ components:
       properties:
         efectivo_declarado: {type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$'}
         version_esperada: {type: integer, format: int64, minimum: 1}
+        sesion_id: {type: string, format: uuid}
       required: [efectivo_declarado, version_esperada]
     PagosPedido:
       type: object

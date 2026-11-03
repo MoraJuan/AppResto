@@ -17,8 +17,10 @@ import (
 	"app-resto/backend/internal/auth"
 	"app-resto/backend/internal/catalog"
 	"app-resto/backend/internal/config"
+	"app-resto/backend/internal/inventory"
 	ordersmod "app-resto/backend/internal/orders"
 	"app-resto/backend/internal/organization"
+	"app-resto/backend/internal/parties"
 	"app-resto/backend/internal/security"
 )
 
@@ -29,6 +31,8 @@ type business struct {
 	organization *organization.Service
 	orders       *ordersmod.Service
 	catalog      *catalog.Service
+	inventory    *inventory.Service
+	parties      *parties.Service
 	cfg          config.Config
 	log          *slog.Logger
 }
@@ -46,6 +50,10 @@ func Business(authentication *auth.Service, org *organization.Service, cfg confi
 			s.catalog = v
 		case *ordersmod.Service:
 			s.orders = v
+		case *inventory.Service:
+			s.inventory = v
+		case *parties.Service:
+			s.parties = v
 		}
 	}
 	mux := http.NewServeMux()
@@ -55,12 +63,23 @@ func Business(authentication *auth.Service, org *organization.Service, cfg confi
 	if s.orders != nil {
 		s.orderRoutes(mux)
 	}
+	if s.inventory != nil {
+		s.inventoryRoutes(mux)
+	}
+	if s.parties != nil {
+		s.partiesRoutes(mux)
+	}
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/session", s.protected(false, s.sessionInfo))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/comercios", s.protected(false, s.comercios))
 	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}", s.protected(false, s.comercio))
 	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}", s.protected(true, s.patchComercio))
+	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}/medios-pago", s.protected(false, s.listPaymentMethods))
+	mux.HandleFunc("POST /api/v1/comercios/{comercio_id}/medios-pago", s.protected(false, s.createPaymentMethod))
+	mux.HandleFunc("PUT /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}", s.protected(false, s.updatePaymentMethod))
+	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}", s.protected(false, s.updatePaymentMethod))
+	mux.HandleFunc("DELETE /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}", s.protected(false, s.deactivatePaymentMethod))
 	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}/sucursales", s.protected(false, s.sucursales))
 	mux.HandleFunc("POST /api/v1/comercios/{comercio_id}/sucursales", s.protected(true, s.createSucursal))
 	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}", s.protected(true, s.patchSucursal))
@@ -83,7 +102,7 @@ func (s *business) failure(w http.ResponseWriter, err error) {
 		w.Header().Set("Retry-After", "900")
 	}
 	if code == 500 {
-		s.log.Error("access operation failed")
+		s.log.Error("access operation failed", "cause", err)
 	}
 	write(w, code, map[string]string{"error": message})
 }

@@ -22,21 +22,21 @@ func decode(w http.ResponseWriter, r *http.Request, target any) error {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(payload))
 	allowed := make(map[string]bool)
-	nullableName := false
+	nullable := map[string]bool{"direccion": true, "razon_social": true, "cuit": true, "mesa_id": true, "camarero_id": true, "nombre_contacto": true, "telefono_contacto": true, "observaciones": true}
 	typ := reflect.TypeOf(target).Elem()
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
 		name := strings.Split(field.Tag.Get("json"), ",")[0]
 		allowed[name] = true
-		if name == "nombre" && field.Type.Kind() == reflect.Pointer {
-			nullableName = true
+		if field.Type.Kind() == reflect.Pointer {
+			nullable[name] = true
 		}
 	}
 	for name, value := range fields {
 		if !allowed[name] {
 			return invalid("Campos no permitidos")
 		}
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) && !(name == "nombre" && nullableName) && name != "direccion" && name != "razon_social" && name != "cuit" && name != "mesa_id" && name != "camarero_id" && name != "nombre_contacto" && name != "telefono_contacto" && name != "observaciones" {
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) && !nullable[name] {
 			return invalid("El campo no admite null")
 		}
 	}
@@ -48,6 +48,7 @@ func decode(w http.ResponseWriter, r *http.Request, target any) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return invalid("Se requiere un único objeto JSON")
 	}
+	r.Body = io.NopCloser(bytes.NewReader(payload))
 	return nil
 }
 func write(w http.ResponseWriter, status int, data any) {

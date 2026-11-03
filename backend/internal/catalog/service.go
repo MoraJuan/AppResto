@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 
 type Category struct {
 	ID     string `json:"id"`
+	ParentID *string `json:"categoria_padre_id"`
 	Nombre string `json:"nombre"`
 	Orden  int    `json:"orden"`
 	Activo bool   `json:"activo"`
@@ -41,6 +43,11 @@ type Offer struct {
 	Precio     string `json:"precio"`
 	Disponible bool   `json:"disponible"`
 }
+type ComboComponent struct {
+	VariantID string `json:"variante_id"`
+	Quantity string `json:"cantidad"`
+}
+type KitchenSector struct { ID string `json:"id"`; Nombre string `json:"nombre"`; Activo bool `json:"activo"`; Version int64 `json:"version"` }
 type Repository interface {
 	Actor(context.Context, organization.ActorParams) (organization.Actor, error)
 	Audit(context.Context, organization.AuditParams) error
@@ -48,6 +55,11 @@ type Repository interface {
 	Branch(context.Context, string, string) (json.RawMessage, error)
 	Categories(context.Context, string) (json.RawMessage, error)
 	Products(context.Context, string) (json.RawMessage, error)
+	ProductsForBranch(context.Context, string, string, string) (json.RawMessage, error)
+	ModifierGroups(context.Context, string, string) (json.RawMessage, error)
+	KitchenSectors(context.Context, string, string) (json.RawMessage, error)
+	CreateKitchenSector(context.Context, string, string, string, string, bool) (json.RawMessage, error)
+	UpdateKitchenSector(context.Context, string, string, string, *string, *bool, int64) (json.RawMessage, error)
 	Offers(context.Context, string, string) (json.RawMessage, error)
 	Category(context.Context, string, string) (json.RawMessage, error)
 	Product(context.Context, string, string) (json.RawMessage, error)
@@ -60,6 +72,9 @@ type Repository interface {
 	UpdateVariant(context.Context, string, string, []byte) (json.RawMessage, error)
 	GetOffer(context.Context, string, string, string) (json.RawMessage, error)
 	SaveOffer(context.Context, string, string, string, string, Offer) (json.RawMessage, error)
+	SetFavorite(context.Context, string, string, string, string, bool) (json.RawMessage, error)
+	SaveComboComponents(context.Context, string, string, string, int64, []byte) (json.RawMessage, error)
+	SetProductSector(context.Context, string, string, string, *string, int64) (json.RawMessage, error)
 }
 type Transactions interface {
 	Within(context.Context, string, string, func(Repository) error) error
@@ -71,6 +86,7 @@ func New(tx Transactions) *Service { return &Service{tx: tx} }
 type Operation struct {
 	repo     Repository
 	comercio string
+	branch   string
 	actor    organization.Actor
 }
 
@@ -106,7 +122,7 @@ func (s *Service) Within(ctx context.Context, user, commerce, branch string, wri
 				return err
 			}
 		}
-		return fn(&Operation{repo, commerce, actor})
+		return fn(&Operation{repo: repo, comercio: commerce, branch: branch, actor: actor})
 	})
 }
 func invalid(s string) error { return apperror.New(apperror.Invalid, s) }
@@ -125,6 +141,61 @@ func (o *Operation) Categories(ctx context.Context) (json.RawMessage, error) {
 }
 func (o *Operation) Products(ctx context.Context) (json.RawMessage, error) {
 	return o.repo.Products(ctx, o.comercio)
+}
+func (o *Operation) ProductsForBranch(ctx context.Context) (json.RawMessage, error) {
+	return o.repo.ProductsForBranch(ctx, o.comercio, o.branch, o.actor.ID)
+}
+func (o *Operation) ModifierGroups(ctx context.Context) (json.RawMessage, error) {
+	return o.repo.ModifierGroups(ctx, o.comercio, o.branch)
+}
+func (o *Operation) KitchenSectors(ctx context.Context) (json.RawMessage, error) {
+	return o.repo.KitchenSectors(ctx,o.comercio,o.branch)
+}
+func (o *Operation) CreateKitchenSector(ctx context.Context, name string, active bool) (json.RawMessage,error) {
+	name=strings.TrimSpace(name); if !text(name,80) || o.branch=="" { return nil,invalid("Nombre o sucursal de sector invÃ¡lidos") }
+	id,err:=security.NewID(); if err!=nil{return nil,err}
+	after,err:=o.repo.CreateKitchenSector(ctx,o.comercio,o.branch,id,name,active); if err!=nil{return nil,err}
+	return after,o.audit(ctx,"sector_cocina",id,o.branch,nil,after)
+}
+func (o *Operation) UpdateKitchenSector(ctx context.Context, id string, name *string, active *bool, version int64) (json.RawMessage,error) {
+	if !security.ValidID(id)||version<1||name==nil&&active==nil{return nil,invalid("Sector o versiÃ³n invÃ¡lidos")}
+	if name!=nil{*name=strings.TrimSpace(*name);if !text(*name,80){return nil,invalid("Nombre de sector invÃ¡lido")}}
+	after,err:=o.repo.UpdateKitchenSector(ctx,o.comercio,o.branch,id,name,active,version);if err!=nil{return nil,err}
+	return after,o.audit(ctx,"sector_cocina",id,o.branch,nil,after)
+}
+func (o *Operation) SetFavorite(ctx context.Context, product string, favorite bool) (json.RawMessage, error) {
+	if !security.ValidID(product) || o.branch == "" {
+		return nil, invalid("Producto o sucursal inválidos")
+	}
+	result, err := o.repo.SetFavorite(ctx, o.comercio, o.branch, o.actor.ID, product, favorite)
+	if err != nil { return nil, err }
+	return result, o.audit(ctx, "favorito_producto", product, o.branch, nil, result)
+}
+func (o *Operation) SaveComboComponents(ctx context.Context, product string, version int64, components []ComboComponent) (json.RawMessage, error) {
+	if !security.ValidID(product) || version < 0 || len(components) == 0 || len(components) > 100 {
+		return nil, invalid("Componentes de combo o versión inválidos")
+	}
+	seen := map[string]bool{}
+	for _, component := range components {
+		quantity, ok := new(big.Rat).SetString(component.Quantity)
+		if !security.ValidID(component.VariantID) || seen[component.VariantID] || !regexp.MustCompile(`^[0-9]+(?:\.[0-9]{1,6})?$`).MatchString(component.Quantity) || !ok || quantity.Sign() <= 0 {
+			return nil, invalid("Variante, repetición o cantidad de componente inválida")
+		}
+		seen[component.VariantID] = true
+	}
+	data, err := json.Marshal(components)
+	if err != nil { return nil, err }
+	result, err := o.repo.SaveComboComponents(ctx, o.comercio, o.branch, product, version, data)
+	if err != nil { return nil, err }
+	return result, o.audit(ctx, "producto_combo", product, o.branch, nil, result)
+}
+func (o *Operation) SetProductSector(ctx context.Context, product string, sector *string, version int64) (json.RawMessage, error) {
+	if !security.ValidID(product) || version < 0 || sector != nil && !security.ValidID(*sector) {
+		return nil, invalid("Producto, sector o versión inválidos")
+	}
+	result, err := o.repo.SetProductSector(ctx, o.comercio, o.branch, product, sector, version)
+	if err != nil { return nil, err }
+	return result, o.audit(ctx, "producto_sector_cocina", product, o.branch, nil, result)
 }
 func (o *Operation) Branch(ctx context.Context, id string) (json.RawMessage, error) {
 	return o.repo.Branch(ctx, o.comercio, id)
@@ -157,7 +228,7 @@ func (o *Operation) SaveCategory(ctx context.Context, id string, patch map[strin
 			return nil, err
 		}
 	}
-	if err = merge(patch, &c, []string{"nombre", "orden", "activo"}, nil); err != nil {
+	if err = merge(patch, &c, []string{"nombre", "orden", "activo", "categoria_padre_id"}, []string{"categoria_padre_id"}); err != nil {
 		return nil, err
 	}
 	c.Nombre = strings.TrimSpace(c.Nombre)
@@ -201,7 +272,7 @@ func (o *Operation) SaveProduct(ctx context.Context, id string, patch map[string
 		return nil, err
 	}
 	p.Nombre = strings.TrimSpace(p.Nombre)
-	if !text(p.Nombre, 120) || !optional(p.Descripcion, 1000) || !security.ValidID(p.CategoriaID) || (p.Tipo != "elaborado" && p.Tipo != "reventa") {
+	if !text(p.Nombre, 120) || !optional(p.Descripcion, 1000) || !security.ValidID(p.CategoriaID) || (p.Tipo != "elaborado" && p.Tipo != "reventa" && p.Tipo != "combo") {
 		return nil, invalid("Datos de producto inválidos")
 	}
 	if _, err = o.repo.Category(ctx, o.comercio, p.CategoriaID); err != nil {

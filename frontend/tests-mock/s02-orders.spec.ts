@@ -16,6 +16,7 @@ async function setup(page: Page, role = 'propietario') {
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/mesas`, route => route.fulfill({ json: [table] }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/salones`, route => route.fulfill({ json: [salon] }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/eventos*`, route => route.fulfill({ json: { eventos: [], cursor: '1', recargar: false, hay_mas: false } }))
+  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/clientes**`, route => route.fulfill({ json: { items: [], siguiente_cursor: null } }))
   await page.goto(`${base}?vista=categorias&filtro=activo`)
   await expect(page.getByRole('heading', { name: 'Catálogo de la sucursal' })).toBeVisible()
 }

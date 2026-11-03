@@ -47,6 +47,7 @@ func (r *observedReader) Read(p []byte) (int, error) { r.reads++; return r.reade
 
 type result struct {
 	code    int
+	path    string
 	body    []byte
 	cookies []*http.Cookie
 }
@@ -67,12 +68,12 @@ func request(h http.Handler, c client, method, path string, body any, csrf bool)
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	return result{w.Code, w.Body.Bytes(), w.Result().Cookies()}
+	return result{w.Code, path, w.Body.Bytes(), w.Result().Cookies()}
 }
 func status(t *testing.T, r result, want int) {
 	t.Helper()
 	if r.code != want {
-		t.Fatalf("status=%d want=%d response=%s", r.code, want, r.body)
+		t.Fatalf("path=%s status=%d want=%d response=%s", r.path, r.code, want, r.body)
 	}
 }
 func login(t *testing.T, h http.Handler, email string) client {
@@ -149,6 +150,7 @@ func TestIntegration(t *testing.T) {
 	if err != nil || parsed.ConnConfig.Host != "postgres-test" || dbname != "app_resto_test" {
 		t.Fatal("refusing to reset a non-test database")
 	}
+	clearTestFixtures(t, ap)
 	if err := admin.Provision(ctx, ap, "integration_app_password"); err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +180,11 @@ func TestIntegration(t *testing.T) {
 	}
 	cfg := config.Config{Port: "8080", AllowedOrigins: []string{origin}, SessionTTL: 24 * time.Hour}
 	var logs bytes.Buffer
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("business logs:\n%s", logs.String())
+		}
+	})
 	handler, err := bootstrap.Business(pool, cfg, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -653,11 +660,29 @@ func TestIntegration(t *testing.T) {
 	t.Run("platform", func(t *testing.T) { testPlatform(t, h, ap, pool) })
 	t.Run("catalog", func(t *testing.T) { testCatalog(t, ap, pool) })
 	t.Run("orders", func(t *testing.T) { testOrders(t, h, ap) })
-	// All fixtures stay in the isolated test DB and are removed on successful run.
+	t.Run("inventory and parties", func(t *testing.T) { testInventoryParties(t, h, ap) })
+	// This is the explicitly disposable postgres-test database. Empty fixtures
+	// before goose reset so history-preserving migration guards can stay strict.
+	clearTestFixtures(t, ap)
 	migrate(t, adminDSN, "reset")
 	migrate(t, adminDSN, "up")
 	if scalar(t, ap, "SELECT count(*) FROM comercio") != 0 {
 		t.Fatal("test fixtures not cleared")
+	}
+}
+
+func clearTestFixtures(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	var tables string
+	if err := pool.QueryRow(ctx, `SELECT coalesce(string_agg(format('%I.%I', schemaname, tablename), ', ' ORDER BY tablename), '')
+		FROM pg_tables WHERE schemaname='public' AND tablename<>'goose_db_version'`).Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if tables != "" {
+		if _, err := pool.Exec(ctx, "TRUNCATE TABLE "+tables+" CASCADE"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 func mustUUID(t *testing.T) pgtype.UUID {

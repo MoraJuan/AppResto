@@ -13,6 +13,12 @@ import { SalonsPage } from '../features/service/SalonsPage'
 import { KitchenPage } from '../features/service/KitchenPage'
 import { CashPage } from '../features/service/CashPage'
 import { CollectionsPage } from '../features/service/CollectionsPage'
+import { SalesPage } from '../features/service/SalesPage'
+import { PaymentDetailPage } from '../features/service/PaymentDetailPage'
+import { FinancialSaleDetailPage } from '../features/service/FinancialSaleDetailPage'
+import { CashSessionDetailPage } from '../features/service/CashSessionDetailPage'
+import { InventoryPage } from '../features/inventory/InventoryPage'
+import { PartiesPage } from '../features/parties/PartiesPage'
 import { MembersPage } from '../features/organization/MembersPage'
 import { ErrorNotice, Loading } from '../shared/ui/Feedback'
 import { errorMessage } from '../shared/api/client'
@@ -66,7 +72,7 @@ export function App() {
   if (status === 'checking') return <main className="boot-state"><Loading label="Comprobando tu sesión…" /></main>
   if (status === 'error') return <main className="boot-state"><ErrorNotice message={message} retry={() => { void refresh() }} /></main>
   if (status === 'anonymous') return <LoginPage />
-  return <Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="mesas/:mesaId" element={<TablesPage />} /><Route path="configuracion-mesas" element={<SalonsPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /><Route path="cocina" element={<KitchenPage />} /><Route path="cobros" element={<CollectionsPage />} /><Route path="caja" element={<CashPage />} /></Route></Route><Route element={<Shell />}>
+  return <Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="mesas/:mesaId" element={<TablesPage />} /><Route path="configuracion-mesas" element={<SalonsPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /><Route path="cocina" element={<KitchenPage />} /><Route path="cobros" element={<CollectionsPage />} /><Route path="ventas" element={<SalesPage />} /><Route path="ventas/:ventaId" element={<FinancialSaleDetailPage />} /><Route path="pagos/:pagoId" element={<PaymentDetailPage />} /><Route path="caja" element={<CashPage />} /><Route path="caja/sesiones/:sesionId" element={<CashSessionDetailPage />} /><Route path="stock" element={<InventoryPage />} /><Route path="clientes" element={<PartiesPage />} /></Route></Route><Route element={<Shell />}>
     <Route path="/comercios" element={<CommercePicker />} />
     <Route path="/comercios/:commerceId" element={<CommerceBoundary />}>
       <Route index element={<Navigate to="sucursales" replace />} />

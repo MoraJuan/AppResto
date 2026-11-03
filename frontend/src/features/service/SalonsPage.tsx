@@ -52,15 +52,21 @@ export function SalonsPage() {
   }, [activeSalon?.id, activeSalon?.version_plano, activeSalon?.mesas])
   const chooseSalon = (id: string) => { const next = new URLSearchParams(params); next.set('salon', id); setParams(next) }
   const moveTable = (id: string, x: number, y: number) => {
-    if (x < 0 || x >= cols || y < 0 || y >= rows) { setInvalidCell('La mesa debe quedar dentro del plano de 8 × 6 posiciones.'); return }
-    const collision = tables.some(table => table.id !== id && (positions[table.id]?.x ?? table.x ?? 0) === x && (positions[table.id]?.y ?? table.y ?? 0) === y)
-    if (collision) { setInvalidCell('Esa posición ya está ocupada. Elegí otra celda.'); return }
+    const moving = tables.find(table => table.id === id)
+    const width = moving?.ancho ?? 1, height = moving?.alto ?? 1
+    if (x < 0 || y < 0 || x + width > cols || y + height > rows) { setInvalidCell('La mesa debe quedar completa dentro del plano de 8 × 6 posiciones.'); return }
+    const collision = tables.some(table => {
+      if (table.id === id) return false
+      const otherX = positions[table.id]?.x ?? table.x ?? 0, otherY = positions[table.id]?.y ?? table.y ?? 0
+      return x < otherX + (table.ancho ?? 1) && x + width > otherX && y < otherY + (table.alto ?? 1) && y + height > otherY
+    })
+    if (collision) { setInvalidCell('Ese espacio se cruza con otra mesa. Elegí otra posición.'); return }
     setInvalidCell(''); setPositions(current => ({ ...current, [id]: { x, y } })); setPlanDirty(true)
   }
   async function createSalon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!allowed || savingSalon) return
     setSavingSalon(true); setSalonError(''); setNotice('')
-    try { const created = await serviceApi.createSalon(commerce.id, branchId, { nombre: salonName.trim(), orden: salons.length + 1 }); setSalonName(''); setCreatingSalon(false); setNotice('Salón creado.'); await resource.reload(); chooseSalon(created.id) }
+    try { const created = await serviceApi.createSalon(commerce.id, branchId, { nombre: salonName.trim() }); setSalonName(''); setCreatingSalon(false); setNotice('Salón creado.'); await resource.reload(); chooseSalon(created.id) }
     catch (error) { setSalonError(errorMessage(error)) } finally { setSavingSalon(false) }
   }
   async function updateSalon(event: FormEvent<HTMLFormElement>) {
@@ -104,14 +110,15 @@ export function SalonsPage() {
       <div className="floor-editor" role="grid" aria-label={`Plano del salón ${activeSalon.nombre}`}>
         {Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (_, x) => {
           const table = tables.find(item => (positions[item.id]?.x ?? item.x ?? 0) === x && (positions[item.id]?.y ?? item.y ?? 0) === y)
-          return <div key={`${x}-${y}`} className={`floor-cell ${table ? 'has-table' : ''}`} role="gridcell" aria-label={table ? `Mesa ${table.numero} en posición ${x + 1}, ${y + 1}` : `Posición libre ${x + 1}, ${y + 1}`} onDragOver={event => event.preventDefault()} onDrop={event => dropOnCell(event, x, y)}>
+          const covered = !table && tables.some(other => { const ox = positions[other.id]?.x ?? other.x ?? 0, oy = positions[other.id]?.y ?? other.y ?? 0; return x >= ox && x < ox + (other.ancho ?? 1) && y >= oy && y < oy + (other.alto ?? 1) })
+          return <div key={`${x}-${y}`} style={{ gridColumn: `${x + 1} / span ${table?.ancho ?? 1}`, gridRow: `${y + 1} / span ${table?.alto ?? 1}`, zIndex: table ? 1 : undefined }} className={`floor-cell ${table ? 'has-table' : ''}${covered ? ' is-covered' : ''}`} role="gridcell" aria-label={table ? `Mesa ${table.numero} en posición ${x + 1}, ${y + 1} · ${table.ancho ?? 1} × ${table.alto ?? 1}` : `Posición libre ${x + 1}, ${y + 1}`} onDragOver={event => event.preventDefault()} onDrop={event => dropOnCell(event, x, y)}>
             {table && <div className={`editor-table ${occupied(table) ? 'occupied' : ''}`} draggable={!occupied(table)} tabIndex={0} role="group" aria-label={`Mesa ${table.numero}, posición ${x + 1}, ${y + 1}${occupied(table) ? ', ocupada, no se puede mover' : ''}`} onKeyDown={event => keyboardMove(event, table)} onDragStart={() => setDraggedId(table.id)} onDragEnd={() => setDraggedId('')}>
-              <strong>{table.nombre || `Mesa ${table.numero}`}</strong><span>{occupied(table) ? 'Ocupada' : `${table.capacidad} personas`}</span><button className="icon-button edit-table-button" type="button" aria-label={`Editar mesa ${table.numero}`} onClick={event => { event.stopPropagation(); setTableEditor(table) }}>Editar</button>
+              <strong>{table.nombre || `Mesa ${table.numero}`}</strong><span>{table.ancho ?? 1} × {table.alto ?? 1} posiciones · {occupied(table) ? 'Ocupada' : `${table.capacidad} personas`}</span><button className="icon-button edit-table-button" type="button" aria-label={`Editar mesa ${table.numero}`} onClick={event => { event.stopPropagation(); setTableEditor(table) }}>Editar</button>
             </div>}
           </div>
         } ))}
       </div>
-      {tables.length > 0 && <div className="admin-table-list"><h2>Mesas del salón</h2><div className="table-grid">{[...tables].sort((a, b) => a.numero - b.numero).map(table => <article className="panel admin-table-row" key={table.id}><div><strong>{table.nombre || `Mesa ${table.numero}`}</strong><p className="small muted">Mesa {table.numero} · {table.capacidad} personas · {occupied(table) ? 'Ocupada' : table.estado_servicio}</p></div><button className="button secondary" onClick={() => setTableEditor(table)} disabled={occupied(table)}>Editar</button></article>)}</div></div>}
+      {tables.length > 0 && <div className="admin-table-list"><h2>Mesas del salón</h2><div className="table-grid">{[...tables].sort((a, b) => a.numero - b.numero).map(table => <article className="panel admin-table-row" key={table.id}><div><strong>{table.nombre || `Mesa ${table.numero}`}</strong><p className="small muted">Mesa {table.numero} · {table.capacidad} personas · Plano {table.ancho ?? 1} × {table.alto ?? 1} · {occupied(table) ? 'Ocupada' : table.estado_servicio}</p></div><button className="button secondary" onClick={() => setTableEditor(table)} disabled={occupied(table)}>Editar</button></article>)}</div></div>}
     </>}
     {editingSalon && activeSalon && <Modal title={`Editar salón ${activeSalon.nombre}`} onClose={() => setEditingSalon(false)} busy={savingSalon}><form onSubmit={updateSalon}>{salonError && <ErrorNotice message={salonError} />}<label htmlFor="edit-salon-name">Nombre</label><input id="edit-salon-name" name="nombre" defaultValue={activeSalon.nombre} maxLength={120} required /><label className="check-field"><input type="checkbox" name="activo" defaultChecked={activeSalon.activo} disabled={tables.some(occupied)} />Salón habilitado</label>{tables.some(occupied) && <p className="field-hint">No se puede desactivar un salón con atenciones abiertas.</p>}<div className="form-actions"><button type="button" className="button secondary" onClick={() => setEditingSalon(false)}>Cancelar</button><button className="button primary" disabled={savingSalon}>Guardar cambios</button></div></form></Modal>}
     {tableEditor && activeSalon && <TableEditor key={tableEditor === 'new' ? `new-${activeSalon.id}` : tableEditor.id} commerceId={commerce.id} branchId={branchId} salon={activeSalon} table={tableEditor === 'new' ? undefined : tableEditor} nextNumber={nextNumber} initialCell={availableCells[0]} cells={[...availableCells, ...(tableEditor !== 'new' ? [{ x: tableEditor.x ?? 0, y: tableEditor.y ?? 0 }] : [])]} onClose={() => setTableEditor(null)} onSaved={created => { setTableEditor(null); setNotice(created ? 'Mesa creada.' : 'Mesa actualizada.'); resource.reload() }} />}

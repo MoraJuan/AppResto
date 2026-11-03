@@ -13,7 +13,7 @@ import (
 
 const actualizarCantidadItem = `-- name: ActualizarCantidadItem :execrows
 UPDATE item_pedido SET cantidad=$1::text::numeric,importe=round($1::text::numeric*precio_unitario,2),observaciones=CASE WHEN $2::boolean THEN $3::text ELSE observaciones END,actualizado_en=now()
-WHERE comercio_id=$4::uuid AND sucursal_id=$5::uuid AND pedido_id=$6::uuid AND id=$7::uuid AND estado='activo' AND estado_cocina='sin_enviar' AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=item_pedido.comercio_id AND c.sucursal_id=item_pedido.sucursal_id AND c.pedido_id=item_pedido.pedido_id)
+WHERE comercio_id=$4::uuid AND sucursal_id=$5::uuid AND pedido_id=$6::uuid AND id=$7::uuid AND estado='activo' AND estado_cocina='sin_enviar' AND NOT EXISTS(SELECT 1 FROM asignacion_item_cuenta a WHERE a.comercio_id=item_pedido.comercio_id AND a.sucursal_id=item_pedido.sucursal_id AND a.item_pedido_id=item_pedido.id)
 `
 
 type ActualizarCantidadItemParams struct {
@@ -43,8 +43,8 @@ func (q *Queries) ActualizarCantidadItem(ctx context.Context, arg ActualizarCant
 }
 
 const actualizarDatosPedido = `-- name: ActualizarDatosPedido :execrows
-UPDATE pedido SET nombre_contacto=CASE WHEN $1::boolean THEN $2::text ELSE nombre_contacto END,telefono_contacto=CASE WHEN $3::boolean THEN $4::text ELSE telefono_contacto END,observaciones=CASE WHEN $5::boolean THEN $6::text ELSE observaciones END,version=version+1,actualizado_en=now()
-WHERE comercio_id=$7::uuid AND sucursal_id=$8::uuid AND id=$9::uuid AND estado='abierto' AND version=$10::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id)
+UPDATE pedido SET nombre_contacto=CASE WHEN $1::boolean THEN $2::text ELSE nombre_contacto END,telefono_contacto=CASE WHEN $3::boolean THEN $4::text ELSE telefono_contacto END,observaciones=CASE WHEN $5::boolean THEN $6::text ELSE observaciones END,comensales=coalesce($7::int,comensales),camarero_id=CASE WHEN $8::boolean THEN $9::uuid ELSE camarero_id END,version=version+1,actualizado_en=now()
+WHERE comercio_id=$10::uuid AND sucursal_id=$11::uuid AND id=$12::uuid AND estado='abierto' AND version=$13::bigint AND ($7::int IS NULL OR $7::int BETWEEN 1 AND 1000) AND (NOT $8::boolean OR $9::uuid IS NULL OR EXISTS(SELECT 1 FROM miembro_comercio m WHERE m.comercio_id=pedido.comercio_id AND m.id=$9::uuid AND m.activo AND m.rol IN ('propietario','encargado','mozo')))
 `
 
 type ActualizarDatosPedidoParams struct {
@@ -54,6 +54,9 @@ type ActualizarDatosPedidoParams struct {
 	TelefonoContacto pgtype.Text
 	SetObservaciones bool
 	Observaciones    pgtype.Text
+	Comensales       pgtype.Int4
+	SetCamarero      bool
+	CamareroID       pgtype.UUID
 	ComercioID       pgtype.UUID
 	SucursalID       pgtype.UUID
 	ID               pgtype.UUID
@@ -68,6 +71,9 @@ func (q *Queries) ActualizarDatosPedido(ctx context.Context, arg ActualizarDatos
 		arg.TelefonoContacto,
 		arg.SetObservaciones,
 		arg.Observaciones,
+		arg.Comensales,
+		arg.SetCamarero,
+		arg.CamareroID,
 		arg.ComercioID,
 		arg.SucursalID,
 		arg.ID,
@@ -109,9 +115,9 @@ func (q *Queries) ActualizarEstadoCocina(ctx context.Context, arg ActualizarEsta
 }
 
 const actualizarMesa = `-- name: ActualizarMesa :one
-UPDATE mesa SET numero=coalesce($1::integer,numero),capacidad=coalesce($2::integer,capacidad),estado_servicio=coalesce($3::text,estado_servicio),activo=coalesce($4::boolean,activo),salon_id=coalesce($5::uuid,salon_id),nombre=CASE WHEN $6::boolean THEN $7::text ELSE nombre END,x=coalesce($8::integer,x),y=coalesce($9::integer,y),actualizado_en=now()
-WHERE comercio_id=$10::uuid AND sucursal_id=$11::uuid AND id=$12::uuid
-RETURNING jsonb_build_object('id',id,'numero',numero,'capacidad',capacidad,'estado_servicio',estado_servicio,'activo',activo,'salon_id',salon_id,'nombre',nombre,'x',x,'y',y,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.comercio_id=mesa.comercio_id AND p.sucursal_id=mesa.sucursal_id AND p.mesa_id=mesa.id AND p.estado='abierto' LIMIT 1),'ocupada',EXISTS(SELECT 1 FROM pedido p WHERE p.comercio_id=mesa.comercio_id AND p.sucursal_id=mesa.sucursal_id AND p.mesa_id=mesa.id AND p.estado='abierto'))
+UPDATE mesa SET numero=coalesce($1::integer,numero),capacidad=coalesce($2::integer,capacidad),estado_servicio=coalesce($3::text,estado_servicio),activo=coalesce($4::boolean,activo),salon_id=coalesce($5::uuid,salon_id),nombre=CASE WHEN $6::boolean THEN $7::text ELSE nombre END,x=coalesce($8::integer,x),y=coalesce($9::integer,y),ancho=coalesce($10::integer,ancho),alto=coalesce($11::integer,alto),actualizado_en=now()
+WHERE comercio_id=$12::uuid AND sucursal_id=$13::uuid AND id=$14::uuid
+RETURNING jsonb_build_object('id',id,'numero',numero,'capacidad',capacidad,'estado_servicio',estado_servicio,'activo',activo,'salon_id',salon_id,'nombre',nombre,'x',x,'y',y,'ancho',ancho,'alto',alto,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.comercio_id=mesa.comercio_id AND p.sucursal_id=mesa.sucursal_id AND p.mesa_id=mesa.id AND p.estado='abierto' LIMIT 1),'ocupada',EXISTS(SELECT 1 FROM pedido p WHERE p.comercio_id=mesa.comercio_id AND p.sucursal_id=mesa.sucursal_id AND p.mesa_id=mesa.id AND p.estado='abierto'))
 `
 
 type ActualizarMesaParams struct {
@@ -124,6 +130,8 @@ type ActualizarMesaParams struct {
 	Nombre         pgtype.Text
 	X              pgtype.Int4
 	Y              pgtype.Int4
+	Ancho          pgtype.Int4
+	Alto           pgtype.Int4
 	ComercioID     pgtype.UUID
 	SucursalID     pgtype.UUID
 	ID             pgtype.UUID
@@ -140,6 +148,8 @@ func (q *Queries) ActualizarMesa(ctx context.Context, arg ActualizarMesaParams) 
 		arg.Nombre,
 		arg.X,
 		arg.Y,
+		arg.Ancho,
+		arg.Alto,
 		arg.ComercioID,
 		arg.SucursalID,
 		arg.ID,
@@ -191,7 +201,7 @@ FROM pedido p JOIN oferta_sucursal o ON o.comercio_id=p.comercio_id AND o.sucurs
 JOIN variante_producto v ON v.comercio_id=o.comercio_id AND v.id=o.variante_id AND v.activo JOIN producto pr ON pr.comercio_id=v.comercio_id AND pr.id=v.producto_id AND pr.activo
 JOIN categoria_producto c ON c.comercio_id=pr.comercio_id AND c.id=pr.categoria_id AND c.activo
 JOIN heritage ON true
-WHERE p.comercio_id=$5::uuid AND p.sucursal_id=$6::uuid AND p.id=$7::uuid AND p.estado='abierto' AND o.disponible AND NOT EXISTS(SELECT 1 FROM cuenta_venta ca WHERE ca.comercio_id=p.comercio_id AND ca.sucursal_id=p.sucursal_id AND ca.pedido_id=p.id)
+WHERE p.comercio_id=$5::uuid AND p.sucursal_id=$6::uuid AND p.id=$7::uuid AND p.estado='abierto' AND o.disponible
 RETURNING id
 `
 
@@ -221,7 +231,7 @@ func (q *Queries) AgregarItemPedido(ctx context.Context, arg AgregarItemPedidoPa
 }
 
 const anularItemPedido = `-- name: AnularItemPedido :execrows
-UPDATE item_pedido SET estado='anulado',estado_cocina='cancelado',actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND pedido_id=$3::uuid AND id=$4::uuid AND estado='activo' AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=item_pedido.comercio_id AND c.sucursal_id=item_pedido.sucursal_id AND c.pedido_id=item_pedido.pedido_id)
+UPDATE item_pedido SET estado='anulado',estado_cocina='cancelado',actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND pedido_id=$3::uuid AND id=$4::uuid AND estado='activo' AND NOT EXISTS(SELECT 1 FROM asignacion_item_cuenta a WHERE a.comercio_id=item_pedido.comercio_id AND a.sucursal_id=item_pedido.sucursal_id AND a.item_pedido_id=item_pedido.id)
 `
 
 type AnularItemPedidoParams struct {
@@ -263,7 +273,8 @@ func (q *Queries) CancelarItemsPedido(ctx context.Context, arg CancelarItemsPedi
 }
 
 const cancelarPedido = `-- name: CancelarPedido :execrows
-UPDATE pedido SET estado='cancelado',version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id)
+WITH canceled_accounts AS (UPDATE cuenta_venta c SET estado='anulada',version=version+1 WHERE c.comercio_id=$1::uuid AND c.sucursal_id=$2::uuid AND c.pedido_id=$3::uuid AND c.estado='abierta' AND NOT EXISTS(SELECT 1 FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id) RETURNING c.id)
+UPDATE pedido SET estado='cancelado',version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id AND (c.estado<>'abierta' OR EXISTS(SELECT 1 FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id))) AND NOT EXISTS(SELECT 1 FROM traslado_consumo t WHERE t.comercio_id=pedido.comercio_id AND t.sucursal_id=pedido.sucursal_id AND (t.pedido_origen_id=pedido.id OR t.pedido_destino_id=pedido.id))
 `
 
 type CancelarPedidoParams struct {
@@ -287,25 +298,31 @@ func (q *Queries) CancelarPedido(ctx context.Context, arg CancelarPedidoParams) 
 }
 
 const comandas = `-- name: Comandas :one
-SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'numero',c.numero,'pedido_id',p.id,'pedido_numero',p.numero,'mesa_id',p.mesa_id,'mesa_numero',(SELECT m.numero FROM mesa m WHERE m.id=p.mesa_id),'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.id=p.mesa_id),'canal',p.canal,'version_pedido',p.version,'creada_en',c.creada_en,'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.ronda_id=c.ronda_id),'[]'::jsonb)) ORDER BY c.creada_en,c.numero),'[]'::jsonb) FROM comanda c JOIN pedido p ON p.comercio_id=c.comercio_id AND p.sucursal_id=c.sucursal_id AND p.id=c.pedido_id WHERE c.comercio_id=$1::uuid AND c.sucursal_id=$2::uuid AND ($3::text IS NULL OR EXISTS(SELECT 1 FROM item_pedido i WHERE i.ronda_id=c.ronda_id AND i.estado_cocina=$3::text))
+SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'numero',c.numero,'pedido_id',p.id,'pedido_numero',p.numero,'mesa_id',p.mesa_id,'mesa_numero',(SELECT m.numero FROM mesa m WHERE m.id=p.mesa_id),'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.id=p.mesa_id),'canal',p.canal,'version_pedido',p.version,'creada_en',c.creada_en,'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina,'sector_id',i.sector_id,'sector_nombre_snapshot',i.sector_nombre_snapshot,'modificadores',coalesce((SELECT jsonb_agg(jsonb_build_object('nombre_snapshot',ms.nombre_snapshot,'adicional',ms.adicional::text) ORDER BY ms.id) FROM item_modificador_snapshot ms WHERE ms.comercio_id=i.comercio_id AND ms.sucursal_id=i.sucursal_id AND ms.item_pedido_id=i.id),'[]'::jsonb)) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.comercio_id=c.comercio_id AND i.sucursal_id=c.sucursal_id AND i.ronda_id=c.ronda_id AND ($1::uuid IS NULL OR i.sector_id=$1::uuid)),'[]'::jsonb)) ORDER BY c.creada_en,c.numero),'[]'::jsonb) FROM comanda c JOIN pedido p ON p.comercio_id=c.comercio_id AND p.sucursal_id=c.sucursal_id AND p.id=c.pedido_id WHERE c.comercio_id=$2::uuid AND c.sucursal_id=$3::uuid AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM item_pedido i WHERE i.comercio_id=c.comercio_id AND i.sucursal_id=c.sucursal_id AND i.ronda_id=c.ronda_id AND i.sector_id=$1::uuid)) AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM item_pedido i WHERE i.comercio_id=c.comercio_id AND i.sucursal_id=c.sucursal_id AND i.ronda_id=c.ronda_id AND i.estado_cocina=$4::text))
 `
 
 type ComandasParams struct {
+	SectorID     pgtype.UUID
 	ComercioID   pgtype.UUID
 	SucursalID   pgtype.UUID
 	EstadoCocina pgtype.Text
 }
 
 func (q *Queries) Comandas(ctx context.Context, arg ComandasParams) (interface{}, error) {
-	row := q.db.QueryRow(ctx, comandas, arg.ComercioID, arg.SucursalID, arg.EstadoCocina)
+	row := q.db.QueryRow(ctx, comandas,
+		arg.SectorID,
+		arg.ComercioID,
+		arg.SucursalID,
+		arg.EstadoCocina,
+	)
 	var coalesce interface{}
 	err := row.Scan(&coalesce)
 	return coalesce, err
 }
 
 const confirmarRonda = `-- name: ConfirmarRonda :one
-WITH p AS (UPDATE pedido SET version=version+1,cuenta_solicitada_en=NULL,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id) AND NOT EXISTS(SELECT 1 FROM item_pedido i LEFT JOIN oferta_sucursal o ON o.comercio_id=i.comercio_id AND o.sucursal_id=i.sucursal_id AND o.variante_id=i.variante_id AND o.disponible WHERE i.comercio_id=pedido.comercio_id AND i.sucursal_id=pedido.sucursal_id AND i.pedido_id=pedido.id AND i.ronda_id=(SELECT r.id FROM ronda_pedido r WHERE r.pedido_id=pedido.id AND r.estado='borrador') AND i.estado='activo' AND (o.precio IS NULL OR o.precio<>i.precio_unitario)) RETURNING id), r AS (UPDATE ronda_pedido SET estado='confirmada',version=version+1,confirmado_por_id=$5::uuid,confirmado_en=now() FROM p WHERE ronda_pedido.pedido_id=p.id AND ronda_pedido.estado='borrador' AND EXISTS(SELECT 1 FROM item_pedido i WHERE i.ronda_id=ronda_pedido.id AND i.estado='activo') RETURNING ronda_pedido.id,ronda_pedido.pedido_id), i AS (UPDATE item_pedido SET estado_cocina='pendiente',actualizado_en=now() FROM r WHERE item_pedido.ronda_id=r.id RETURNING item_pedido.id), c AS (INSERT INTO comanda(id,comercio_id,sucursal_id,pedido_id,ronda_id,numero) SELECT gen_random_uuid(),$1::uuid,$2::uuid,r.pedido_id,r.id,siguiente_numero_comanda($1::uuid,$2::uuid) FROM r RETURNING id,numero,pedido_id)
-SELECT jsonb_build_object('id',c.id,'numero',c.numero,'pedido_id',c.pedido_id,'version_pedido',p.version) FROM c JOIN pedido p ON p.id=c.pedido_id
+WITH p AS (UPDATE pedido SET version=version+1,cuenta_solicitada_en=NULL,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM item_pedido i LEFT JOIN oferta_sucursal o ON o.comercio_id=i.comercio_id AND o.sucursal_id=i.sucursal_id AND o.variante_id=i.variante_id AND o.disponible WHERE i.comercio_id=pedido.comercio_id AND i.sucursal_id=pedido.sucursal_id AND i.pedido_id=pedido.id AND i.ronda_id=(SELECT r.id FROM ronda_pedido r WHERE r.pedido_id=pedido.id AND r.estado='borrador') AND i.estado='activo' AND (o.precio IS NULL OR o.precio<>i.precio_unitario)) RETURNING id), r AS (UPDATE ronda_pedido SET estado='confirmada',version=version+1,confirmado_por_id=$5::uuid,confirmado_en=now() FROM p WHERE ronda_pedido.pedido_id=p.id AND ronda_pedido.estado='borrador' AND EXISTS(SELECT 1 FROM item_pedido i WHERE i.ronda_id=ronda_pedido.id AND i.estado='activo') RETURNING ronda_pedido.id,ronda_pedido.pedido_id), i AS (UPDATE item_pedido SET estado_cocina='pendiente',actualizado_en=now() FROM r WHERE item_pedido.ronda_id=r.id RETURNING item_pedido.id), c AS (INSERT INTO comanda(id,comercio_id,sucursal_id,pedido_id,ronda_id,numero) SELECT gen_random_uuid(),$1::uuid,$2::uuid,r.pedido_id,r.id,siguiente_numero_comanda($1::uuid,$2::uuid) FROM r RETURNING id,numero,pedido_id,ronda_id)
+SELECT jsonb_build_object('id',c.id,'numero',c.numero,'pedido_id',c.pedido_id,'ronda_id',c.ronda_id,'version_pedido',p.version) FROM c JOIN pedido p ON p.id=c.pedido_id
 `
 
 type ConfirmarRondaParams struct {
@@ -330,8 +347,8 @@ func (q *Queries) ConfirmarRonda(ctx context.Context, arg ConfirmarRondaParams) 
 }
 
 const crearMesa = `-- name: CrearMesa :one
-INSERT INTO mesa(id,comercio_id,sucursal_id,numero,capacidad,estado_servicio,activo,salon_id,nombre,x,y) VALUES($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::integer,$6::text,$7::boolean,coalesce($8::uuid,(SELECT id FROM salon WHERE comercio_id=$2::uuid AND sucursal_id=$3::uuid AND nombre='Principal' AND activo LIMIT 1)),$9::text,$10::integer,$11::integer)
-RETURNING jsonb_build_object('id',id,'numero',numero,'capacidad',capacidad,'estado_servicio',estado_servicio,'activo',activo,'salon_id',salon_id,'nombre',nombre,'x',x,'y',y,'pedido_abierto_id',NULL,'ocupada',false)
+INSERT INTO mesa(id,comercio_id,sucursal_id,numero,capacidad,estado_servicio,activo,salon_id,nombre,x,y,ancho,alto) VALUES($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::integer,$6::text,$7::boolean,coalesce($8::uuid,(SELECT id FROM salon WHERE comercio_id=$2::uuid AND sucursal_id=$3::uuid AND nombre='Principal' AND activo LIMIT 1)),$9::text,$10::integer,$11::integer,$12::integer,$13::integer)
+RETURNING jsonb_build_object('id',id,'numero',numero,'capacidad',capacidad,'estado_servicio',estado_servicio,'activo',activo,'salon_id',salon_id,'nombre',nombre,'x',x,'y',y,'ancho',ancho,'alto',alto,'pedido_abierto_id',NULL,'ocupada',false)
 `
 
 type CrearMesaParams struct {
@@ -346,6 +363,8 @@ type CrearMesaParams struct {
 	Nombre         pgtype.Text
 	X              int32
 	Y              int32
+	Ancho          int32
+	Alto           int32
 }
 
 func (q *Queries) CrearMesa(ctx context.Context, arg CrearMesaParams) ([]byte, error) {
@@ -361,6 +380,8 @@ func (q *Queries) CrearMesa(ctx context.Context, arg CrearMesaParams) ([]byte, e
 		arg.Nombre,
 		arg.X,
 		arg.Y,
+		arg.Ancho,
+		arg.Alto,
 	)
 	var jsonb_build_object []byte
 	err := row.Scan(&jsonb_build_object)
@@ -439,7 +460,7 @@ func (q *Queries) CrearSalon(ctx context.Context, arg CrearSalonParams) ([]byte,
 }
 
 const detallePedido = `-- name: DetallePedido :one
-SELECT jsonb_build_object('id',p.id,'numero',p.numero,'canal',p.canal,'estado',p.estado,'mesa_id',p.mesa_id,'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.id=p.mesa_id),'comensales',p.comensales,'camarero_id',p.camarero_id,'abierto_en',p.abierto_en,'cerrado_en',p.cerrado_en,'cuenta_solicitada_en',p.cuenta_solicitada_en,'cuenta_estado',(SELECT c.estado FROM cuenta_venta c WHERE c.pedido_id=p.id),'pagado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.id=pa.cuenta_id WHERE cv.pedido_id=p.id),0)::numeric(19,2)::text,'saldo',(SELECT cv.total-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.id=pa.cuenta_id WHERE cv.pedido_id=p.id),0) FROM cuenta_venta cv WHERE cv.pedido_id=p.id)::numeric(19,2)::text,'version',p.version,'total',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),'0.00'),'total_confirmado',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),'0.00'),'subtotal_borrador',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado='borrador'),'0.00'),'nombre_contacto',p.nombre_contacto,'telefono_contacto',p.telefono_contacto,'observaciones',p.observaciones,'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id),'[]'::jsonb),'rondas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'estado',r.estado,'version',r.version,'creado_en',r.creado_en,'confirmado_en',r.confirmado_en,'subtotal',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i WHERE i.ronda_id=r.id AND i.estado='activo'),'0.00'),'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.ronda_id=r.id AND (r.estado<>'borrador' OR i.estado='activo')),'[]'::jsonb)) ORDER BY r.creado_en,r.id) FROM ronda_pedido r WHERE r.comercio_id=p.comercio_id AND r.sucursal_id=p.sucursal_id AND r.pedido_id=p.id),'[]'::jsonb))
+SELECT jsonb_build_object('id',p.id,'numero',p.numero,'canal',p.canal,'estado',p.estado,'mesa_id',p.mesa_id,'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.id=p.mesa_id),'comensales',p.comensales,'camarero_id',p.camarero_id,'abierto_en',p.abierto_en,'cerrado_en',p.cerrado_en,'cuenta_solicitada_en',p.cuenta_solicitada_en,'cuenta_estado',(SELECT CASE WHEN count(*)>1 THEN 'multiple' ELSE max(c.estado) END FROM cuenta_venta c WHERE c.pedido_id=p.id),'pagado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.id=pa.cuenta_id WHERE cv.pedido_id=p.id),0)::numeric(19,2)::text,'saldo',greatest(coalesce((SELECT sum(cv.total) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0)-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.comercio_id=pa.comercio_id AND cv.sucursal_id=pa.sucursal_id AND cv.id=pa.cuenta_id WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0),0)::numeric(19,2)::text,'version',p.version,'total',coalesce((SELECT to_char(round(coalesce((SELECT sum(cv.total) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0),2),'FM99999999999999990.00')),'0.00'),'total_confirmado',coalesce((SELECT to_char(round(coalesce((SELECT sum(cv.total) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0),2),'FM99999999999999990.00')),'0.00'),'subtotal_borrador',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado='borrador'),'0.00'),'nombre_contacto',p.nombre_contacto,'telefono_contacto',p.telefono_contacto,'observaciones',p.observaciones,'cliente_id',p.cliente_id,'cliente_nombre_snapshot',p.cliente_nombre_snapshot,'cliente_telefono_snapshot',p.cliente_telefono_snapshot,'total_sin_asignar',coalesce((SELECT to_char(sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),'0.00'),'cuentas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',cv.id,'numero',cv.numero,'etiqueta',cv.etiqueta,'comensal_nro',cv.comensal_nro,'estado',cv.estado,'total',cv.total::text,'abonado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=cv.comercio_id AND pa.sucursal_id=cv.sucursal_id AND pa.cuenta_id=cv.id),0)::numeric(19,2)::text,'saldo',(cv.total-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=cv.comercio_id AND pa.sucursal_id=cv.sucursal_id AND pa.cuenta_id=cv.id),0))::numeric(19,2)::text,'version',cv.version,'asignaciones',coalesce((SELECT jsonb_agg(jsonb_build_object('item_id',a.item_pedido_id,'cantidad',a.cantidad::text,'importe',a.importe::text,'pedido_origen_id',i.pedido_id,'pedido_origen_numero',(SELECT po.numero FROM pedido po WHERE po.id=i.pedido_id),'comanda_id',(SELECT co.id FROM comanda co WHERE co.ronda_id=i.ronda_id)) ORDER BY a.item_pedido_id) FROM asignacion_item_cuenta a JOIN item_pedido i ON i.comercio_id=a.comercio_id AND i.sucursal_id=a.sucursal_id AND i.id=a.item_pedido_id WHERE a.comercio_id=cv.comercio_id AND a.sucursal_id=cv.sucursal_id AND a.cuenta_id=cv.id),'[]'::jsonb)) ORDER BY cv.numero) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),'[]'::jsonb),'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina,'componentes_combo_snapshot',coalesce((SELECT jsonb_agg(jsonb_build_object('variante_id',cs.variante_id,'nombre_snapshot',cs.nombre_snapshot,'cantidad',cs.cantidad::text) ORDER BY cs.variante_id) FROM item_combo_componente_snapshot cs WHERE cs.comercio_id=i.comercio_id AND cs.sucursal_id=i.sucursal_id AND cs.item_pedido_id=i.id),'[]'::jsonb)) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id),'[]'::jsonb),'rondas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'estado',r.estado,'version',r.version,'creado_en',r.creado_en,'confirmado_en',r.confirmado_en,'subtotal',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i WHERE i.ronda_id=r.id AND i.estado='activo'),'0.00'),'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina,'componentes_combo_snapshot',coalesce((SELECT jsonb_agg(jsonb_build_object('variante_id',cs.variante_id,'nombre_snapshot',cs.nombre_snapshot,'cantidad',cs.cantidad::text) ORDER BY cs.variante_id) FROM item_combo_componente_snapshot cs WHERE cs.comercio_id=i.comercio_id AND cs.sucursal_id=i.sucursal_id AND cs.item_pedido_id=i.id),'[]'::jsonb)) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.ronda_id=r.id AND (r.estado<>'borrador' OR i.estado='activo')),'[]'::jsonb)) ORDER BY r.creado_en,r.id) FROM ronda_pedido r WHERE r.comercio_id=p.comercio_id AND r.sucursal_id=p.sucursal_id AND r.pedido_id=p.id),'[]'::jsonb))
 FROM pedido p WHERE p.comercio_id=$1::uuid AND p.sucursal_id=$2::uuid AND p.id=$3::uuid
 `
 
@@ -457,7 +478,7 @@ func (q *Queries) DetallePedido(ctx context.Context, arg DetallePedidoParams) ([
 }
 
 const guardarBorrador = `-- name: GuardarBorrador :execrows
-WITH bump AS (UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$5::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id) RETURNING id,creado_por_id), draft AS (
+WITH bump AS (UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$5::bigint RETURNING id,creado_por_id), draft AS (
  INSERT INTO ronda_pedido(id,comercio_id,sucursal_id,pedido_id,estado,creado_por_id) SELECT gen_random_uuid(),$1::uuid,$2::uuid,bump.id,'borrador',$6::uuid FROM bump
  ON CONFLICT(comercio_id,sucursal_id,pedido_id) WHERE estado='borrador' DO UPDATE SET version=ronda_pedido.version+1 RETURNING id
 ), wiped AS (UPDATE item_pedido i SET estado='anulado',estado_cocina='cancelado',actualizado_en=now() FROM draft d WHERE i.comercio_id=$1::uuid AND i.sucursal_id=$2::uuid AND i.pedido_id=$3::uuid AND i.ronda_id=d.id AND i.estado='activo' RETURNING i.id)
@@ -524,7 +545,7 @@ func (q *Queries) GuardarPlano(ctx context.Context, arg GuardarPlanoParams) (int
 }
 
 const incrementarVersionPedido = `-- name: IncrementarVersionPedido :execrows
-UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id)
+UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint
 `
 
 type IncrementarVersionPedidoParams struct {
@@ -548,7 +569,7 @@ func (q *Queries) IncrementarVersionPedido(ctx context.Context, arg IncrementarV
 }
 
 const mesas = `-- name: Mesas :one
-SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'numero',m.numero,'capacidad',m.capacidad,'estado_servicio',m.estado_servicio,'activo',m.activo,'salon_id',m.salon_id,'nombre',m.nombre,'x',m.x,'y',m.y,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto' LIMIT 1),'ocupada',EXISTS(SELECT 1 FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto')) ORDER BY m.numero,m.id),'[]'::jsonb)
+SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'numero',m.numero,'capacidad',m.capacidad,'estado_servicio',m.estado_servicio,'activo',m.activo,'salon_id',m.salon_id,'nombre',m.nombre,'x',m.x,'y',m.y,'ancho',m.ancho,'alto',m.alto,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto' LIMIT 1),'ocupada',EXISTS(SELECT 1 FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto')) ORDER BY m.numero,m.id),'[]'::jsonb)
 FROM mesa m WHERE m.comercio_id=$1::uuid AND m.sucursal_id=$2::uuid
 `
 
@@ -565,7 +586,7 @@ func (q *Queries) Mesas(ctx context.Context, arg MesasParams) (interface{}, erro
 }
 
 const obtenerMesa = `-- name: ObtenerMesa :one
-SELECT jsonb_build_object('id',m.id,'numero',m.numero,'capacidad',m.capacidad,'estado_servicio',m.estado_servicio,'activo',m.activo,'salon_id',m.salon_id,'nombre',m.nombre,'x',m.x,'y',m.y,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto' LIMIT 1),'ocupada',EXISTS(SELECT 1 FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto'))
+SELECT jsonb_build_object('id',m.id,'numero',m.numero,'capacidad',m.capacidad,'estado_servicio',m.estado_servicio,'activo',m.activo,'salon_id',m.salon_id,'nombre',m.nombre,'x',m.x,'y',m.y,'ancho',m.ancho,'alto',m.alto,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto' LIMIT 1),'ocupada',EXISTS(SELECT 1 FROM pedido p WHERE p.comercio_id=m.comercio_id AND p.sucursal_id=m.sucursal_id AND p.mesa_id=m.id AND p.estado='abierto'))
 FROM mesa m WHERE m.comercio_id=$1::uuid AND m.sucursal_id=$2::uuid AND m.id=$3::uuid
 `
 
@@ -600,7 +621,7 @@ func (q *Queries) PedidoComanda(ctx context.Context, arg PedidoComandaParams) (p
 }
 
 const pedidos = `-- name: Pedidos :one
-SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'numero',p.numero,'canal',p.canal,'estado',p.estado,'mesa_id',p.mesa_id,'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.id=p.mesa_id),'comensales',p.comensales,'camarero_id',p.camarero_id,'abierto_en',p.abierto_en,'cerrado_en',p.cerrado_en,'cuenta_solicitada_en',p.cuenta_solicitada_en,'cuenta_estado',(SELECT c.estado FROM cuenta_venta c WHERE c.pedido_id=p.id),'pagado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.id=pa.cuenta_id WHERE cv.pedido_id=p.id),0)::numeric(19,2)::text,'saldo',(SELECT cv.total-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.id=pa.cuenta_id WHERE cv.pedido_id=p.id),0) FROM cuenta_venta cv WHERE cv.pedido_id=p.id)::numeric(19,2)::text,'version',p.version,'total',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),'0.00'),'total_confirmado',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),'0.00'),'subtotal_borrador',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.pedido_id=p.id AND i.estado='activo' AND r.estado='borrador'),'0.00'),'nombre_contacto',p.nombre_contacto,'telefono_contacto',p.telefono_contacto,'observaciones',p.observaciones,'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id),'[]'::jsonb),'rondas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'estado',r.estado,'version',r.version,'creado_en',r.creado_en,'confirmado_en',r.confirmado_en,'subtotal',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i WHERE i.ronda_id=r.id AND i.estado='activo'),'0.00'),'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.ronda_id=r.id AND (r.estado<>'borrador' OR i.estado='activo')),'[]'::jsonb)) ORDER BY r.creado_en,r.id) FROM ronda_pedido r WHERE r.comercio_id=p.comercio_id AND r.sucursal_id=p.sucursal_id AND r.pedido_id=p.id),'[]'::jsonb)) ORDER BY p.creado_en DESC,p.id),'[]'::jsonb)
+SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'numero',p.numero,'canal',p.canal,'estado',p.estado,'mesa_id',p.mesa_id,'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.id=p.mesa_id),'comensales',p.comensales,'camarero_id',p.camarero_id,'abierto_en',p.abierto_en,'cerrado_en',p.cerrado_en,'cuenta_solicitada_en',p.cuenta_solicitada_en,'cuenta_estado',(SELECT CASE WHEN count(*)>1 THEN 'multiple' ELSE max(c.estado) END FROM cuenta_venta c WHERE c.pedido_id=p.id),'pagado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.id=pa.cuenta_id WHERE cv.pedido_id=p.id),0)::numeric(19,2)::text,'saldo',greatest(coalesce((SELECT sum(cv.total) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0)-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa JOIN cuenta_venta cv ON cv.comercio_id=pa.comercio_id AND cv.sucursal_id=pa.sucursal_id AND cv.id=pa.cuenta_id WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0),0)::numeric(19,2)::text,'version',p.version,'total',coalesce((SELECT to_char(round(coalesce((SELECT sum(cv.total) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0),2),'FM99999999999999990.00')),'0.00'),'total_confirmado',coalesce((SELECT to_char(round(coalesce((SELECT sum(cv.total) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0),2),'FM99999999999999990.00')),'0.00'),'subtotal_borrador',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.pedido_id=p.id AND i.estado='activo' AND r.estado='borrador'),'0.00'),'nombre_contacto',p.nombre_contacto,'telefono_contacto',p.telefono_contacto,'observaciones',p.observaciones,'cliente_id',p.cliente_id,'cliente_nombre_snapshot',p.cliente_nombre_snapshot,'cliente_telefono_snapshot',p.cliente_telefono_snapshot,'total_sin_asignar',coalesce((SELECT to_char(sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)),'FM99999999999999990.00') FROM item_pedido i JOIN ronda_pedido r ON r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),'0.00'),'cuentas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',cv.id,'numero',cv.numero,'etiqueta',cv.etiqueta,'comensal_nro',cv.comensal_nro,'estado',cv.estado,'total',cv.total::text,'abonado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=cv.comercio_id AND pa.sucursal_id=cv.sucursal_id AND pa.cuenta_id=cv.id),0)::numeric(19,2)::text,'saldo',(cv.total-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=cv.comercio_id AND pa.sucursal_id=cv.sucursal_id AND pa.cuenta_id=cv.id),0))::numeric(19,2)::text,'version',cv.version,'asignaciones',coalesce((SELECT jsonb_agg(jsonb_build_object('item_id',a.item_pedido_id,'cantidad',a.cantidad::text,'importe',a.importe::text,'pedido_origen_id',i.pedido_id,'pedido_origen_numero',(SELECT po.numero FROM pedido po WHERE po.id=i.pedido_id),'comanda_id',(SELECT co.id FROM comanda co WHERE co.ronda_id=i.ronda_id)) ORDER BY a.item_pedido_id) FROM asignacion_item_cuenta a JOIN item_pedido i ON i.comercio_id=a.comercio_id AND i.sucursal_id=a.sucursal_id AND i.id=a.item_pedido_id WHERE a.comercio_id=cv.comercio_id AND a.sucursal_id=cv.sucursal_id AND a.cuenta_id=cv.id),'[]'::jsonb)) ORDER BY cv.numero) FROM cuenta_venta cv WHERE cv.comercio_id=p.comercio_id AND cv.sucursal_id=p.sucursal_id AND cv.pedido_id=p.id),'[]'::jsonb),'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina,'componentes_combo_snapshot',coalesce((SELECT jsonb_agg(jsonb_build_object('variante_id',cs.variante_id,'nombre_snapshot',cs.nombre_snapshot,'cantidad',cs.cantidad::text) ORDER BY cs.variante_id) FROM item_combo_componente_snapshot cs WHERE cs.comercio_id=i.comercio_id AND cs.sucursal_id=i.sucursal_id AND cs.item_pedido_id=i.id),'[]'::jsonb)) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id),'[]'::jsonb),'rondas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'estado',r.estado,'version',r.version,'creado_en',r.creado_en,'confirmado_en',r.confirmado_en,'subtotal',coalesce((SELECT to_char(round(sum(i.importe),2),'FM99999999999999990.00') FROM item_pedido i WHERE i.ronda_id=r.id AND i.estado='activo'),'0.00'),'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'variante_id',i.variante_id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'precio_unitario',i.precio_unitario::text,'importe',i.importe::text,'observaciones',i.observaciones,'estado',i.estado,'estado_cocina',i.estado_cocina,'componentes_combo_snapshot',coalesce((SELECT jsonb_agg(jsonb_build_object('variante_id',cs.variante_id,'nombre_snapshot',cs.nombre_snapshot,'cantidad',cs.cantidad::text) ORDER BY cs.variante_id) FROM item_combo_componente_snapshot cs WHERE cs.comercio_id=i.comercio_id AND cs.sucursal_id=i.sucursal_id AND cs.item_pedido_id=i.id),'[]'::jsonb)) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.ronda_id=r.id AND (r.estado<>'borrador' OR i.estado='activo')),'[]'::jsonb)) ORDER BY r.creado_en,r.id) FROM ronda_pedido r WHERE r.comercio_id=p.comercio_id AND r.sucursal_id=p.sucursal_id AND r.pedido_id=p.id),'[]'::jsonb)) ORDER BY p.creado_en DESC,p.id),'[]'::jsonb)
 FROM pedido p WHERE p.comercio_id=$1::uuid AND p.sucursal_id=$2::uuid AND ($3::text IS NULL OR p.estado=$3::text) AND ($4::text IS NULL OR p.canal=$4::text) AND ($5::uuid IS NULL OR p.mesa_id=$5::uuid)
 `
 
@@ -660,7 +681,7 @@ func (q *Queries) RegistrarAuditoriaPedido(ctx context.Context, arg RegistrarAud
 }
 
 const salones = `-- name: Salones :one
-SELECT coalesce(jsonb_agg(jsonb_build_object('id',s.id,'nombre',s.nombre,'orden',s.orden,'activo',s.activo,'version_plano',s.version_plano,'mesas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',m.id,'numero',m.numero,'nombre',m.nombre,'capacidad',m.capacidad,'x',m.x,'y',m.y,'estado_servicio',m.estado_servicio,'activo',m.activo,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.mesa_id=m.id AND p.estado='abierto')) ORDER BY m.y,m.x,m.numero) FROM mesa m WHERE m.salon_id=s.id),'[]'::jsonb)) ORDER BY s.orden,s.nombre,s.id),'[]'::jsonb) FROM salon s WHERE s.comercio_id=$1::uuid AND s.sucursal_id=$2::uuid
+SELECT coalesce(jsonb_agg(jsonb_build_object('id',s.id,'nombre',s.nombre,'orden',s.orden,'activo',s.activo,'version_plano',s.version_plano,'mesas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',m.id,'numero',m.numero,'nombre',m.nombre,'capacidad',m.capacidad,'x',m.x,'y',m.y,'ancho',m.ancho,'alto',m.alto,'estado_servicio',m.estado_servicio,'activo',m.activo,'pedido_abierto_id',(SELECT p.id FROM pedido p WHERE p.mesa_id=m.id AND p.estado='abierto')) ORDER BY m.y,m.x,m.numero) FROM mesa m WHERE m.salon_id=s.id),'[]'::jsonb)) ORDER BY s.orden,s.nombre,s.id),'[]'::jsonb) FROM salon s WHERE s.comercio_id=$1::uuid AND s.sucursal_id=$2::uuid
 `
 
 type SalonesParams struct {
@@ -692,7 +713,7 @@ func (q *Queries) SiguienteNumeroPedido(ctx context.Context, arg SiguienteNumero
 }
 
 const solicitarCuenta = `-- name: SolicitarCuenta :execrows
-UPDATE pedido SET cuenta_solicitada_en=now(),version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id) AND NOT EXISTS(SELECT 1 FROM ronda_pedido r WHERE r.comercio_id=pedido.comercio_id AND r.sucursal_id=pedido.sucursal_id AND r.pedido_id=pedido.id AND r.estado='borrador')
+UPDATE pedido SET cuenta_solicitada_en=now(),version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM ronda_pedido r WHERE r.comercio_id=pedido.comercio_id AND r.sucursal_id=pedido.sucursal_id AND r.pedido_id=pedido.id AND r.estado='borrador')
 `
 
 type SolicitarCuentaParams struct {
@@ -746,4 +767,83 @@ func (q *Queries) ValidarPreciosBorrador(ctx context.Context, arg ValidarPrecios
 	var cambio bool
 	err := row.Scan(&cambio)
 	return cambio, err
+}
+
+const ventaDetallePartes = `-- name: VentaDetallePartes :one
+SELECT jsonb_build_object(
+ 'cuenta',coalesce((SELECT jsonb_build_object('id',c.id,'estado',c.estado,'total',c.total::text,'abonado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.cuenta_id=c.id),0)::numeric(19,2)::text,'saldo',(c.total-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.cuenta_id=c.id),0))::numeric(19,2)::text,'version',c.version,'confirmada_en',c.confirmada_en,'cerrada_en',c.cerrada_en) FROM cuenta_venta c WHERE c.comercio_id=$1::uuid AND c.sucursal_id=$2::uuid AND c.pedido_id=$3::uuid AND (SELECT count(*) FROM cuenta_venta c2 WHERE c2.comercio_id=c.comercio_id AND c2.sucursal_id=c.sucursal_id AND c2.pedido_id=c.pedido_id)=1),'null'::jsonb),
+ 'cuentas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'estado',c.estado,'total',c.total::text,'abonado',coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id),0)::numeric(19,2)::text,'saldo',(c.total-coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id),0))::numeric(19,2)::text,'version',c.version,'confirmada_en',c.confirmada_en,'cerrada_en',c.cerrada_en) ORDER BY c.numero) FROM cuenta_venta c WHERE c.comercio_id=$1::uuid AND c.sucursal_id=$2::uuid AND c.pedido_id=$3::uuid),'[]'::jsonb),
+ 'pagos',coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',pa.id,'cuenta_id',pa.cuenta_id,'fecha',pa.fecha,'medio',pa.medio,'medio_id',pa.medio_pago_id,'medio_nombre_snapshot',pa.medio_nombre_snapshot,'medio_clase_snapshot',pa.medio_clase_snapshot,'importe',pa.importe::text,'propina',(SELECT pp.importe::text FROM propina_pago pp WHERE pp.comercio_id=pa.comercio_id AND pp.sucursal_id=pa.sucursal_id AND pp.pago_id=pa.id),'tipo',pa.tipo,'estado',CASE WHEN pa.tipo='cobro' THEN 'cobrado' ELSE 'reembolso' END,'referencia',pa.referencia,'registrado_por_id',pa.registrado_por_id,'responsable_nombre',u.nombre,'caja_id',ca.id,'caja_nombre',ca.nombre,'sesion_caja_id',ss.id)) ORDER BY pa.fecha,pa.id) FROM pago pa JOIN cuenta_venta c ON c.comercio_id=pa.comercio_id AND c.sucursal_id=pa.sucursal_id AND c.id=pa.cuenta_id JOIN sesion_caja ss ON ss.comercio_id=pa.comercio_id AND ss.sucursal_id=pa.sucursal_id AND ss.id=pa.sesion_caja_id JOIN caja ca ON ca.comercio_id=ss.comercio_id AND ca.sucursal_id=ss.sucursal_id AND ca.id=ss.caja_id LEFT JOIN miembro_comercio mc ON mc.comercio_id=pa.comercio_id AND mc.id=pa.registrado_por_id LEFT JOIN usuario u ON u.id=mc.usuario_id WHERE c.pedido_id=$3::uuid AND pa.comercio_id=$1::uuid AND pa.sucursal_id=$2::uuid),'[]'::jsonb),
+ 'comandas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',co.id,'numero',co.numero,'ronda_id',co.ronda_id,'creada_en',co.creada_en,'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'descripcion_snapshot',i.descripcion_snapshot,'cantidad',i.cantidad::text,'estado_cocina',i.estado_cocina,'componentes_combo_snapshot',coalesce((SELECT jsonb_agg(jsonb_build_object('variante_id',cs.variante_id,'nombre_snapshot',cs.nombre_snapshot,'cantidad',cs.cantidad::text) ORDER BY cs.variante_id) FROM item_combo_componente_snapshot cs WHERE cs.comercio_id=i.comercio_id AND cs.sucursal_id=i.sucursal_id AND cs.item_pedido_id=i.id),'[]'::jsonb)) ORDER BY i.creado_en,i.id) FROM item_pedido i WHERE i.comercio_id=co.comercio_id AND i.sucursal_id=co.sucursal_id AND i.ronda_id=co.ronda_id),'[]'::jsonb)) ORDER BY co.creada_en,co.numero) FROM comanda co WHERE co.comercio_id=$1::uuid AND co.sucursal_id=$2::uuid AND co.pedido_id=$3::uuid),'[]'::jsonb),
+ 'auditoria',coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id,'fecha',a.fecha,'accion',a.accion,'entidad',a.entidad,'entidad_id',a.entidad_id,'actor_id',a.actor_id,'antes',a.antes,'despues',a.despues,'motivo',a.motivo) ORDER BY a.fecha,a.id) FROM auditoria a WHERE a.comercio_id=$1::uuid AND a.sucursal_id=$2::uuid AND (a.entidad_id=$3::uuid OR a.entidad_id IN (SELECT c.id FROM cuenta_venta c WHERE c.pedido_id=$3::uuid) OR a.entidad_id IN (SELECT pa.id FROM pago pa JOIN cuenta_venta c ON c.id=pa.cuenta_id WHERE c.pedido_id=$3::uuid))),'[]'::jsonb))
+`
+
+type VentaDetallePartesParams struct {
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	PedidoID   pgtype.UUID
+}
+
+func (q *Queries) VentaDetallePartes(ctx context.Context, arg VentaDetallePartesParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, ventaDetallePartes, arg.ComercioID, arg.SucursalID, arg.PedidoID)
+	var jsonb_build_object []byte
+	err := row.Scan(&jsonb_build_object)
+	return jsonb_build_object, err
+}
+
+const ventasPaginadas = `-- name: VentasPaginadas :one
+WITH suc AS (SELECT zona_horaria FROM sucursal WHERE comercio_id=$3::uuid AND id=$4::uuid), cuentas AS (
+ SELECT c.comercio_id,c.sucursal_id,c.pedido_id,CASE WHEN count(*)=1 THEN min(c.id::text)::uuid ELSE NULL END AS cuenta_id,
+  CASE WHEN bool_and(c.estado='cerrada') THEN 'cerrada' WHEN bool_or(c.estado='confirmada') THEN 'confirmada' WHEN bool_or(c.estado='abierta') THEN 'abierta' ELSE 'anulada' END AS estado_cuenta,
+  sum(c.total) AS total_confirmado,
+  sum(coalesce((SELECT sum(CASE WHEN pa.tipo='cobro' THEN pa.importe ELSE -pa.importe END) FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id),0)) AS cobrado,
+  coalesce((SELECT jsonb_agg(DISTINCT pa.medio ORDER BY pa.medio) FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id IN (SELECT ca.id FROM cuenta_venta ca WHERE ca.pedido_id=c.pedido_id) AND pa.tipo='cobro'),'[]'::jsonb) AS medios
+ FROM cuenta_venta c GROUP BY c.comercio_id,c.sucursal_id,c.pedido_id
+), base AS (
+ SELECT p.id, p.comercio_id, p.sucursal_id, p.mesa_id, p.creado_por_id, p.numero, p.canal, p.estado, p.nombre_contacto, p.telefono_contacto, p.observaciones, p.dia_operativo, p.version, p.creado_en, p.actualizado_en, p.comensales, p.camarero_id, p.abierto_en, p.cerrado_en, p.cuenta_solicitada_en, p.cliente_id, p.cliente_nombre_snapshot, p.cliente_telefono_snapshot, c.cuenta_id, c.estado_cuenta,
+  coalesce(c.total_confirmado,0)+coalesce((SELECT sum(i.importe-coalesce((SELECT sum(a.importe) FROM asignacion_item_cuenta a WHERE a.comercio_id=i.comercio_id AND a.sucursal_id=i.sucursal_id AND a.item_pedido_id=i.id),0)) FROM item_pedido i JOIN ronda_pedido r ON r.comercio_id=i.comercio_id AND r.sucursal_id=i.sucursal_id AND r.id=i.ronda_id WHERE i.comercio_id=p.comercio_id AND i.sucursal_id=p.sucursal_id AND i.pedido_id=p.id AND i.estado='activo' AND r.estado<>'borrador'),0) AS total_confirmado,
+  coalesce(c.cobrado,0) AS cobrado,coalesce(c.medios,'[]'::jsonb) AS medios
+ FROM pedido p LEFT JOIN cuentas c ON c.comercio_id=p.comercio_id AND c.sucursal_id=p.sucursal_id AND c.pedido_id=p.id
+ WHERE p.comercio_id=$3::uuid AND p.sucursal_id=$4::uuid
+ AND ($5::text IS NULL OR CASE WHEN p.estado='abierto' THEN 'abierta' WHEN p.estado='cancelado' THEN 'cancelada' ELSE 'cerrada' END=$5::text OR p.estado=$5::text)
+ AND ($6::text IS NULL OR p.canal=$6::text)
+ AND ($7::text IS NULL OR p.id::text ILIKE '%'||$7::text||'%' OR p.numero::text ILIKE '%'||$7::text||'%' OR coalesce(p.nombre_contacto,'') ILIKE '%'||$7::text||'%' OR coalesce(p.telefono_contacto,'') ILIKE '%'||$7::text||'%')
+ AND ($8::text IS NULL OR (p.creado_en AT TIME ZONE (SELECT zona_horaria FROM suc))::date >= $8::text::date)
+ AND ($9::text IS NULL OR (p.creado_en AT TIME ZONE (SELECT zona_horaria FROM suc))::date <= $9::text::date)
+), filtered AS (SELECT id, comercio_id, sucursal_id, mesa_id, creado_por_id, numero, canal, estado, nombre_contacto, telefono_contacto, observaciones, dia_operativo, version, creado_en, actualizado_en, comensales, camarero_id, abierto_en, cerrado_en, cuenta_solicitada_en, cliente_id, cliente_nombre_snapshot, cliente_telefono_snapshot, cuenta_id, estado_cuenta, total_confirmado, cobrado, medios FROM base WHERE ($10::uuid IS NULL AND $11::text IS NULL) OR EXISTS(SELECT 1 FROM pago pa JOIN cuenta_venta ca ON ca.comercio_id=pa.comercio_id AND ca.sucursal_id=pa.sucursal_id AND ca.id=pa.cuenta_id WHERE pa.comercio_id=base.comercio_id AND pa.sucursal_id=base.sucursal_id AND ca.pedido_id=base.id AND ($10::uuid IS NOT NULL AND pa.medio_pago_id=$10::uuid OR $10::uuid IS NULL AND pa.medio=$11::text)))
+SELECT jsonb_build_object('items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'numero',numero,'canal',canal,'estado_pedido',estado,'estado_atencion',CASE WHEN estado='abierto' THEN 'abierta' WHEN estado='cancelado' THEN 'cancelada' ELSE 'cerrada' END,'mesa_id',mesa_id,'salon_id',(SELECT m.salon_id FROM mesa m WHERE m.comercio_id=filtered.comercio_id AND m.sucursal_id=filtered.sucursal_id AND m.id=filtered.mesa_id),'cuenta_id',cuenta_id,'estado_cuenta',estado_cuenta,'total_confirmado',total_confirmado::numeric(19,2)::text,'cobrado',cobrado::numeric(19,2)::text,'saldo',greatest(total_confirmado-cobrado,0)::numeric(19,2)::text,'medios_cobrados',medios,'abierta_en',abierto_en,'cerrada_en',cerrado_en,'nombre_contacto',nombre_contacto,'version',version) ORDER BY creado_en DESC,id DESC) FROM (SELECT id, comercio_id, sucursal_id, mesa_id, creado_por_id, numero, canal, estado, nombre_contacto, telefono_contacto, observaciones, dia_operativo, version, creado_en, actualizado_en, comensales, camarero_id, abierto_en, cerrado_en, cuenta_solicitada_en, cliente_id, cliente_nombre_snapshot, cliente_telefono_snapshot, cuenta_id, estado_cuenta, total_confirmado, cobrado, medios FROM filtered ORDER BY creado_en DESC,id DESC LIMIT $2::int OFFSET (($1::int-1)*$2::int)) filtered),'[]'::jsonb),'total',(SELECT count(*) FROM filtered),'page',$1::int,'page_size',$2::int)
+`
+
+type VentasPaginadasParams struct {
+	Page       int32
+	PageSize   int32
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	Estado     pgtype.Text
+	Canal      pgtype.Text
+	Q          pgtype.Text
+	Desde      pgtype.Text
+	Hasta      pgtype.Text
+	MedioID    pgtype.UUID
+	Medio      pgtype.Text
+}
+
+// Historical sales are all attendances, independent of open/closed state.
+func (q *Queries) VentasPaginadas(ctx context.Context, arg VentasPaginadasParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, ventasPaginadas,
+		arg.Page,
+		arg.PageSize,
+		arg.ComercioID,
+		arg.SucursalID,
+		arg.Estado,
+		arg.Canal,
+		arg.Q,
+		arg.Desde,
+		arg.Hasta,
+		arg.MedioID,
+		arg.Medio,
+	)
+	var jsonb_build_object []byte
+	err := row.Scan(&jsonb_build_object)
+	return jsonb_build_object, err
 }

@@ -17,7 +17,3 @@ export function WorkspaceSidebar({ software = false, children }: { software?: bo
 export function Breadcrumbs({ children }: { children: ReactNode }) {
   return <nav className="breadcrumbs" aria-label="Ubicación actual">{children}</nav>
 }
-
-export function FutureModules({ title, modules }: { title: string; modules: string[] }) {
-  return <div className="navigation-group">{title && <p className="sidebar-label">{title}</p>}{modules.map(name => <button type="button" className="future-module" disabled key={name}><span>{name}</span><span className="future-label">Próximamente</span></button>)}</div>
-}

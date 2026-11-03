@@ -9,6 +9,7 @@ import { useBranchRefresh } from './useBranchRefresh'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
+import { CustomerSelector } from '../parties/CustomerSelector'
 
 const channelName: Record<OrderChannel, string> = { salon: 'Salón', mostrador: 'Mostrador', retiro: 'Retiro' }
 const canEdit = (role: CommerceAccess['rol']) => role !== 'cocina'
@@ -144,6 +145,7 @@ function OrderDetail({ commerce, branchId, orderId }: { commerce: CommerceAccess
       <label htmlFor="detail-notes">Observaciones <span className="optional">(opcional)</span></label><textarea id="detail-notes" name="observaciones" defaultValue={current.observaciones ?? ''} maxLength={1000} disabled={!canChange || saving} />
       {canChange && <button className="button secondary" disabled={saving} type="submit">Guardar datos del pedido</button>}
     </form></section>
+    {canChange && <section className="panel customer-assignment-panel"><h2>Cliente del pedido</h2><CustomerSelector commerceId={commerce.id} branchId={branchId} orderId={current.id} customerId={current.cliente_id ?? null} onAssigned={assignment => { setOrder(value => value ? { ...value, cliente_id: assignment.cliente_id, cliente_nombre_snapshot: assignment.cliente_nombre_snapshot, cliente_telefono_snapshot: assignment.cliente_telefono_snapshot, version: assignment.version } : value); resource.reload() }} /></section>}
     {canChange && <section className="panel add-order-item"><h2>Agregar ítem</h2>{catalog.error && <ErrorNotice message={catalog.error} retry={catalog.reload} />}{catalog.loading && <Loading label="Cargando catálogo…" />}{catalog.data && (availableVariants.length ? <form onSubmit={addItem}>
       <label htmlFor="item-variant">Producto y presentación</label><select id="item-variant" value={variantId} required onChange={event => setVariantId(event.target.value)}><option value="">Elegí una presentación disponible</option>{availableVariants.map(variant => <option key={variant.id} value={variant.id}>{variant.name}</option>)}</select>
       <div className="item-edit-fields"><div><label htmlFor="item-quantity">Cantidad</label><input id="item-quantity" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,6})?" value={quantity} onChange={event => setQuantity(event.target.value)} required /></div><div><label htmlFor="item-notes">Observaciones</label><input id="item-notes" value={itemNotes} maxLength={500} onChange={event => setItemNotes(event.target.value)} /></div></div>

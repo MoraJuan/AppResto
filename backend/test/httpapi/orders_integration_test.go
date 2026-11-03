@@ -37,7 +37,7 @@ func requestKey(h http.Handler, c client, method, path string, body any, key str
 	r.Header.Set("X-CSRF-Token", c.csrf)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	return result{w.Code, w.Body.Bytes(), w.Result().Cookies()}
+	return result{code: w.Code, path: path, body: w.Body.Bytes(), cookies: w.Result().Cookies()}
 }
 
 func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
@@ -83,6 +83,16 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	input := map[string]any{"canal": "salon", "mesa_id": mesa, "nombre_contacto": "Ana"}
 	created := requestKey(h, c, "POST", branch+"/pedidos", input, "order-one")
 	status(t, created, 201)
+	mostrador := requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "mostrador", "nombre_contacto": "Mostrador histórico"}, "history-counter-order")
+	status(t, mostrador, 201)
+	retiro := requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "retiro", "nombre_contacto": "Retiro histórico"}, "history-pickup-order")
+	status(t, retiro, 201)
+	status(t, request(h, c, "GET", branch+"/ventas?canal=mostrador&page=1&page_size=10", nil, false), 200)
+	retiroSales := request(h, c, "GET", branch+"/ventas?canal=retiro&page=1&page_size=10", nil, false)
+	status(t, retiroSales, 200)
+	if !strings.Contains(string(retiroSales.body), objectID(t, retiro)) {
+		t.Fatalf("pickup channel not in sales history: %s", retiroSales.body)
+	}
 	var order struct {
 		ID      string `json:"id"`
 		Version int    `json:"version"`
@@ -149,6 +159,9 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	status(t, member, 201)
 	kitchen := login(t, h, "orders-kitchen@example.test")
 	status(t, request(h, kitchen, "GET", branch+"/mesas", nil, false), 200)
+	status(t, request(h, kitchen, "GET", branch+"/ventas", nil, false), 403)
+	wrongTenant := strings.Replace(branch, a.ComercioID, "00000000-0000-0000-0000-000000000001", 1)
+	status(t, request(h, c, "GET", wrongTenant+"/pagos", nil, false), 403)
 	status(t, request(h, kitchen, "POST", branch+"/pedidos", map[string]any{"canal": "mostrador"}, true), 403)
 	status(t, request(h, kitchen, "POST", branch+"/mesas", map[string]any{"numero": 99, "capacidad": 1}, true), 403)
 	// Audit failure rolls back the order, sequence reservation and idempotency key together.
@@ -160,7 +173,7 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	if _, e = ap.Exec(ctx, "GRANT INSERT ON auditoria TO app_resto_app"); e != nil {
 		t.Fatal(e)
 	}
-	if n := scalar(t, ap, "SELECT count(*) FROM pedido WHERE comercio_id=$1", a.ComercioID); n != 1 {
+	if n := scalar(t, ap, "SELECT count(*) FROM pedido WHERE comercio_id=$1", a.ComercioID); n != 3 {
 		t.Fatalf("order survived audit rollback: %d", n)
 	}
 	if n := scalar(t, ap, "SELECT count(*) FROM clave_idempotencia WHERE comercio_id=$1 AND clave='audit-rollback'", a.ComercioID); n != 0 {
@@ -290,7 +303,192 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	otherClient := login(t, h, "orders-other@example.test")
 	status(t, request(h, otherClient, "GET", branch+"/pedidos", nil, false), 403)
 	testDiningFlow(t, h, ap, c, branch, variant)
+	testAccountsTransferFlow(t, h, ap, c, branch, variant)
 	_ = winning
+}
+
+func testAccountsTransferFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, branch, variant string) {
+	t.Helper()
+	status(t, requestKey(h, c, "PUT", branch+"/ofertas/"+variant, map[string]any{"precio": "0.3333", "disponible": true}, "ef-flow-price"), 200)
+	makeTable := func(n int, key string) string {
+		r := requestKey(h, c, "POST", branch+"/mesas", map[string]any{"numero": n, "capacidad": 2, "estado_servicio": "habilitada", "activo": true, "x": n - 80, "y": 5}, key)
+		status(t, r, 201)
+		return objectID(t, r)
+	}
+	sourceTable, destinationTable := makeTable(91, "ef-flow-table-source"), makeTable(92, "ef-flow-table-destination")
+	openOrder := func(table, key string) (string, int64) {
+		r := requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "salon", "mesa_id": table, "comensales": 2}, key)
+		status(t, r, 201)
+		var v struct {
+			ID      string `json:"id"`
+			Version int64  `json:"version"`
+		}
+		if err := json.Unmarshal(r.body, &v); err != nil || v.ID == "" {
+			t.Fatalf("open order invalid: %s err=%v", r.body, err)
+		}
+		return v.ID, v.Version
+	}
+	source, sourceVersion := openOrder(sourceTable, "ef-flow-order-source")
+	draft := requestKey(h, c, "PUT", branch+"/pedidos/"+source+"/borrador", map[string]any{"version_esperada": sourceVersion, "items": []map[string]any{{"variante_id": variant, "cantidad": "3"}}}, "ef-flow-draft")
+	status(t, draft, 200)
+	var draftOrder struct {
+		Version int64 `json:"version"`
+		Items   []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(draft.body, &draftOrder); err != nil || len(draftOrder.Items) != 1 {
+		t.Fatalf("draft line missing: %s err=%v", draft.body, err)
+	}
+	itemID := draftOrder.Items[0].ID
+	confirmedRound := requestKey(h, c, "POST", branch+"/pedidos/"+source+"/confirmar", map[string]any{"version_esperada": draftOrder.Version}, "ef-flow-confirm-round")
+	status(t, confirmedRound, 200)
+	var confirmedOrder struct {
+		Version int64  `json:"version"`
+		Total   string `json:"total_confirmado"`
+	}
+	if err := json.Unmarshal(confirmedRound.body, &confirmedOrder); err != nil || confirmedOrder.Total != "1.00" {
+		t.Fatalf("four-decimal line total mismatch: %s err=%v", confirmedRound.body, err)
+	}
+	sourceVersion = confirmedOrder.Version
+	type accountResponse struct {
+		Order struct {
+			Version int64 `json:"version"`
+		} `json:"pedido"`
+		Account struct {
+			ID    string `json:"id"`
+			Total string `json:"total"`
+		} `json:"cuenta"`
+	}
+	createAccount := func(orderID string, version int64, key string) accountResponse {
+		r := requestKey(h, c, "POST", branch+"/pedidos/"+orderID+"/cuentas", map[string]any{"version_esperada_pedido": version}, key)
+		status(t, r, 201)
+		var a accountResponse
+		if err := json.Unmarshal(r.body, &a); err != nil || a.Account.ID == "" {
+			t.Fatalf("account create invalid: %s err=%v", r.body, err)
+		}
+		return a
+	}
+	a := createAccount(source, sourceVersion, "ef-flow-account-a")
+	sourceVersion = a.Order.Version
+	b := createAccount(source, sourceVersion, "ef-flow-account-b")
+	sourceVersion = b.Order.Version
+	allocate := func(accountID, quantity, key string) {
+		r := requestKey(h, c, "PUT", branch+"/pedidos/"+source+"/cuentas/"+accountID+"/asignaciones", map[string]any{"version_esperada": sourceVersion, "items": []map[string]any{{"item_id": itemID, "cantidad": quantity}}}, key)
+		status(t, r, 200)
+		var v struct {
+			Version int64 `json:"version_pedido"`
+			Items   []struct {
+				Amount string `json:"importe"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(r.body, &v); err != nil || len(v.Items) != 1 {
+			t.Fatalf("assignment invalid: %s err=%v", r.body, err)
+		}
+		sourceVersion = v.Version
+		if accountID == a.Account.ID && v.Items[0].Amount != "0.33" {
+			t.Fatalf("first split must carry rounded historical cents, got %s", r.body)
+		}
+		if accountID == b.Account.ID && v.Items[0].Amount != "0.67" {
+			t.Fatalf("last split must receive the exact residual cents, got %s", r.body)
+		}
+	}
+	allocate(a.Account.ID, "1", "ef-flow-assign-a")
+	allocate(b.Account.ID, "2", "ef-flow-assign-b")
+	confirmAccount := func(orderID, accountID string, version int64, key string) int64 {
+		r := requestKey(h, c, "POST", branch+"/pedidos/"+orderID+"/cuentas/"+accountID+"/confirmar", map[string]any{"version_esperada": version}, key)
+		status(t, r, 200)
+		var v struct {
+			Order struct {
+				Version int64 `json:"version"`
+			} `json:"pedido"`
+		}
+		if err := json.Unmarshal(r.body, &v); err != nil || v.Order.Version == 0 {
+			t.Fatalf("account confirmation invalid: %s err=%v", r.body, err)
+		}
+		return v.Order.Version
+	}
+	sourceVersion = confirmAccount(source, a.Account.ID, sourceVersion, "ef-flow-confirm-a")
+	active := request(h, c, "GET", branch+"/caja/actual", nil, false)
+	status(t, active, 200)
+	if strings.TrimSpace(string(active.body)) == "null" {
+		status(t, requestKey(h, c, "POST", branch+"/caja/abrir", map[string]any{"saldo_inicial": "0.00"}, "ef-flow-open-cash"), 201)
+	}
+	payA := requestKey(h, c, "POST", branch+"/pedidos/"+source+"/cuentas/"+a.Account.ID+"/pagos", map[string]any{"version_esperada": sourceVersion, "pagos": []map[string]any{{"medio": "efectivo", "importe": "0.33", "efectivo_recibido": "0.33"}}, "cerrar": true}, "ef-flow-pay-a")
+	status(t, payA, 200)
+	var paidOrder struct {
+		Order struct {
+			Version int64 `json:"version"`
+		} `json:"pedido"`
+	}
+	if err := json.Unmarshal(payA.body, &paidOrder); err != nil {
+		t.Fatalf("partial account payment invalid: %s err=%v", payA.body, err)
+	}
+	sourceVersion = paidOrder.Order.Version
+	tables := request(h, c, "GET", branch+"/mesas", nil, false)
+	status(t, tables, 200)
+	var tableRows []struct {
+		ID       string `json:"id"`
+		Occupied bool   `json:"ocupada"`
+	}
+	if err := json.Unmarshal(tables.body, &tableRows); err != nil {
+		t.Fatal(err)
+	}
+	sourceOccupied := false
+	for _, row := range tableRows {
+		if row.ID == sourceTable {
+			sourceOccupied = row.Occupied
+		}
+	}
+	if !sourceOccupied {
+		t.Fatalf("table released while a second account remains unpaid: %s", tables.body)
+	}
+	reassignPaid := requestKey(h, c, "PUT", branch+"/pedidos/"+source+"/cuentas/"+a.Account.ID+"/asignaciones", map[string]any{"version_esperada": sourceVersion, "items": []map[string]any{{"item_id": itemID, "cantidad": "1"}}}, "ef-flow-reassign-paid")
+	status(t, reassignPaid, 409)
+	destination, destinationVersion := openOrder(destinationTable, "ef-flow-order-destination")
+	d := createAccount(destination, destinationVersion, "ef-flow-account-destination")
+	destinationVersion = d.Order.Version
+	commandsBefore := scalar(t, ap, "SELECT count(*) FROM comanda WHERE pedido_id=$1::uuid", source)
+	stockBefore := scalar(t, ap, "SELECT count(*) FROM movimiento_stock WHERE item_pedido_id=$1::uuid", itemID)
+	transfer := requestKey(h, c, "POST", branch+"/pedidos/"+source+"/traslados", map[string]any{"version_esperada_origen": sourceVersion, "version_esperada_destino": destinationVersion, "pedido_destino_id": destination, "cuenta_origen_id": b.Account.ID, "cuenta_destino_id": d.Account.ID, "motivo": "Reubicar consumo", "items": []map[string]any{{"item_id": itemID, "cantidad": "2", "cuenta_origen_id": b.Account.ID, "cuenta_destino_id": d.Account.ID}}}, "ef-flow-transfer")
+	status(t, transfer, 201)
+	if !strings.Contains(string(transfer.body), `"importe":"0.67"`) {
+		t.Fatalf("transfer did not preserve exact account residual: %s", transfer.body)
+	}
+	if scalar(t, ap, "SELECT count(*) FROM comanda WHERE pedido_id=$1::uuid", source) != commandsBefore {
+		t.Fatal("transfer re-sent or rewrote historical kitchen commands")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM movimiento_stock WHERE item_pedido_id=$1::uuid", itemID) != stockBefore {
+		t.Fatal("transfer consumed stock a second time")
+	}
+	var moved struct {
+		VersionSource      int64 `json:"version_origen"`
+		VersionDestination int64 `json:"version_destino"`
+	}
+	if err := json.Unmarshal(transfer.body, &moved); err != nil || moved.VersionSource == 0 || moved.VersionDestination == 0 {
+		t.Fatalf("transfer versions missing: %s err=%v", transfer.body, err)
+	}
+	sourceVersion = confirmAccount(source, b.Account.ID, moved.VersionSource, "ef-flow-confirm-empty-source")
+	closeEmpty := requestKey(h, c, "POST", branch+"/pedidos/"+source+"/cuentas/"+b.Account.ID+"/pagos", map[string]any{"version_esperada": sourceVersion, "pagos": []any{}, "cerrar": true}, "ef-flow-close-empty-source")
+	status(t, closeEmpty, 200)
+	confirmDest := confirmAccount(destination, d.Account.ID, moved.VersionDestination, "ef-flow-confirm-destination")
+	payDest := requestKey(h, c, "POST", branch+"/pedidos/"+destination+"/cuentas/"+d.Account.ID+"/pagos", map[string]any{"version_esperada": confirmDest, "pagos": []map[string]any{{"medio": "efectivo", "importe": "0.67", "efectivo_recibido": "0.67"}}, "cerrar": true}, "ef-flow-pay-destination")
+	status(t, payDest, 200)
+	if stockAfter := scalar(t, ap, "SELECT count(*) FROM movimiento_stock WHERE item_pedido_id=$1::uuid", itemID); stockAfter != stockBefore {
+		t.Fatalf("stock count changed during assignment/payment/transfer: before=%d after=%d", stockBefore, stockAfter)
+	}
+	tables = request(h, c, "GET", branch+"/mesas", nil, false)
+	status(t, tables, 200)
+	if err := json.Unmarshal(tables.body, &tableRows); err != nil {
+		t.Fatal(err)
+	}
+	occupied := map[string]bool{}
+	for _, row := range tableRows {
+		occupied[row.ID] = row.Occupied
+	}
+	if occupied[sourceTable] || occupied[destinationTable] {
+		t.Fatalf("settling all accounts did not release both tables: %s", tables.body)
+	}
 }
 
 func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, branch, variant string) {
@@ -406,6 +604,11 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 			t.Fatal(e)
 		}
 	}
+	customer := requestKey(h, c, "POST", branch+"/clientes", map[string]any{"nombre": "Flow Customer", "telefono": "2645550199"}, "flow-customer")
+	status(t, customer, 201)
+	customerID := objectID(t, customer)
+	status(t, requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/cliente", map[string]any{"cliente_id": customerID}, "flow-link-customer"), 200)
+	order.Version++ // Linking a customer is versioned on the attendance.
 	status(t, requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/solicitar-cuenta", map[string]any{"version_esperada": order.Version}, "flow-request-account"), 200)
 	var latest struct {
 		Version int64 `json:"version"`
@@ -429,14 +632,46 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 			Version int64 `json:"version"`
 		} `json:"pedido"`
 		Cuenta struct {
-			ID string `json:"id"`
+			ID    string `json:"id"`
 			Saldo string `json:"saldo"`
 		} `json:"cuenta"`
 	}
 	if e := json.Unmarshal(accountResult.body, &confirmed); e != nil || confirmed.Pedido.Version == 0 {
 		t.Fatalf("account response: %s err=%v", accountResult.body, e)
 	}
-	partial := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": confirmed.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.50"}, {"medio": "debito", "importe": "1.00"}}, "cerrar": false}, "flow-payment-partial")
+	root := strings.Split(branch, "/sucursales/")[0]
+	methods := request(h, c, "GET", root+"/medios-pago", nil, false)
+	status(t, methods, 200)
+	var methodPage struct {
+		Items []struct {
+			ID         string `json:"id"`
+			Integrated bool   `json:"integrado"`
+			Editable   bool   `json:"editable"`
+		} `json:"items"`
+		Total    int `json:"total"`
+		Page     int `json:"page"`
+		PageSize int `json:"page_size"`
+	}
+	if err := json.Unmarshal(methods.body, &methodPage); err != nil || methodPage.Total != 5 || len(methodPage.Items) != 5 || methodPage.Page != 1 || methodPage.PageSize != 5 {
+		t.Fatalf("payment method list contract mismatch: %s err=%v", methods.body, err)
+	}
+	for _, method := range methodPage.Items {
+		if method.Integrated == method.Editable {
+			t.Fatalf("integrated/editable flags contradict: %s", methods.body)
+		}
+	}
+	cashMethod := requestKey(h, c, "POST", root+"/medios-pago", map[string]any{"nombre": "Efectivo QR", "clase": "efectivo"}, "flow-method-cash")
+	status(t, cashMethod, 201)
+	cashMethodID := objectID(t, cashMethod)
+	cashMethodReplay := requestKey(h, c, "POST", root+"/medios-pago", map[string]any{"nombre": "Efectivo QR", "clase": "efectivo"}, "flow-method-cash")
+	status(t, cashMethodReplay, 201)
+	if string(cashMethodReplay.body) != string(cashMethod.body) {
+		t.Fatal("payment medium idempotency replay changed its response")
+	}
+	otherMethod := requestKey(h, c, "POST", root+"/medios-pago", map[string]any{"nombre": "Tarjeta empresa", "clase": "otro"}, "flow-method-other")
+	status(t, otherMethod, 201)
+	otherMethodID := objectID(t, otherMethod)
+	partial := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": confirmed.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.50"}, {"medio_id": otherMethodID, "importe": "1.00"}}, "cerrar": false}, "flow-payment-partial")
 	status(t, partial, 200)
 	var paid struct {
 		Pedido struct {
@@ -453,17 +688,43 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 	if e := json.Unmarshal(partial.body, &paid); e != nil || paid.Pedido.Version == 0 || paid.Cuenta.Saldo != "1.00" || paid.Pedido.Pagado != "2.00" || paid.Pedido.Saldo != "1.00" || len(paid.Payments) != 2 {
 		t.Fatalf("partial payment response: %s err=%v", partial.body, e)
 	}
+	reloadedOrder := request(h, c, "GET", branch+"/pedidos/"+order.ID, nil, false)
+	status(t, reloadedOrder, 200)
+	if !strings.Contains(string(reloadedOrder.body), customerID) || !strings.Contains(string(reloadedOrder.body), "Flow Customer") {
+		t.Fatalf("customer link did not survive order reload: %s", reloadedOrder.body)
+	}
+	customerSales := request(h, c, "GET", branch+"/clientes/"+customerID+"/ventas", nil, false)
+	status(t, customerSales, 200)
+	if !strings.Contains(string(customerSales.body), order.ID) || !strings.Contains(string(customerSales.body), `"cobrado":"2.00"`) || !strings.Contains(string(customerSales.body), `"saldo":"1.00"`) {
+		t.Fatalf("customer sales omitted confirmed partially paid attendance: %s", customerSales.body)
+	}
 	over := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio": "credito", "importe": "2.00"}}, "cerrar": true}, "flow-payment-overpay")
 	status(t, over, 409)
-	closeBody := map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.00"}}, "cerrar": true}
+	closeBody := map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio_id": cashMethodID, "importe": "1.00", "propina": "0.50", "efectivo_recibido": "2.00"}}, "cerrar": true}
 	closed := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", closeBody, "flow-payment-close")
 	status(t, closed, 200)
 	again := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", closeBody, "flow-payment-close")
 	status(t, again, 200)
-	var firstReplay,secondReplay struct{Payments []struct{ID string `json:"id"`} `json:"pagos"`}
-	if e:=json.Unmarshal(closed.body,&firstReplay);e!=nil{t.Fatal(e)};if e:=json.Unmarshal(again.body,&secondReplay);e!=nil{t.Fatal(e)}
-	if len(firstReplay.Payments)!=1||len(secondReplay.Payments)!=1||firstReplay.Payments[0].ID!=secondReplay.Payments[0].ID{t.Fatal("payment idempotency replay did not return the original payment")}
-	if n:=scalar(t,ap,"SELECT count(*) FROM pago WHERE cuenta_id=$1::uuid",confirmed.Cuenta.ID);n!=3{t.Fatalf("payment replay duplicated a cash movement: %d payments",n)}
+	var firstReplay, secondReplay struct {
+		Payments []struct {
+			ID string `json:"id"`
+		} `json:"pagos"`
+	}
+	if e := json.Unmarshal(closed.body, &firstReplay); e != nil {
+		t.Fatal(e)
+	}
+	if e := json.Unmarshal(again.body, &secondReplay); e != nil {
+		t.Fatal(e)
+	}
+	if len(firstReplay.Payments) != 1 || len(secondReplay.Payments) != 1 || firstReplay.Payments[0].ID != secondReplay.Payments[0].ID {
+		t.Fatal("payment idempotency replay did not return the original payment")
+	}
+	if n := scalar(t, ap, "SELECT count(*) FROM pago p JOIN propina_pago t ON t.comercio_id=p.comercio_id AND t.sucursal_id=p.sucursal_id AND t.pago_id=p.id WHERE p.cuenta_id=$1::uuid AND p.medio_pago_id=$2::uuid AND p.vuelto=0.50 AND t.importe=0.50", confirmed.Cuenta.ID, cashMethodID); n != 1 {
+		t.Fatalf("custom cash change/tip mismatch rows=%d", n)
+	}
+	if n := scalar(t, ap, "SELECT count(*) FROM pago WHERE cuenta_id=$1::uuid", confirmed.Cuenta.ID); n != 3 {
+		t.Fatalf("payment replay duplicated a cash movement: %d payments", n)
+	}
 	tables := request(h, c, "GET", branch+"/mesas", nil, false)
 	status(t, tables, 200)
 	var tableRows []struct {
@@ -479,15 +740,187 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 		}
 	}
 	var cash struct {
-		Version  int64  `json:"version"`
-		Expected string `json:"efectivo_esperado"`
+		Version   int64  `json:"version"`
+		Expected  string `json:"efectivo_esperado"`
+		SessionID string `json:"sesion_id"`
 	}
 	active := request(h, c, "GET", branch+"/caja/actual", nil, false)
 	status(t, active, 200)
-	if e := json.Unmarshal(active.body, &cash); e != nil || cash.Version != 1 || cash.Expected != "102.00" {
+	if e := json.Unmarshal(active.body, &cash); e != nil || cash.Version != 1 || cash.Expected != "102.50" {
 		t.Fatalf("cash movement total mismatch: %s err=%v", active.body, e)
 	}
-	status(t, requestKey(h, c, "POST", branch+"/caja/cerrar", map[string]any{"efectivo_declarado": "102.00", "version_esperada": cash.Version}, "flow-cash-close"), 200)
+	var cashMediumID string
+	if err := ap.QueryRow(context.Background(), "SELECT id::text FROM medio_pago WHERE comercio_id=$1::uuid AND codigo='efectivo'", strings.Split(branch, "/")[4]).Scan(&cashMediumID); err != nil {
+		t.Fatal(err)
+	}
+	manualBody := map[string]any{"sesion_id": cash.SessionID, "version_esperada": cash.Version, "tipo": "ingreso", "medio_id": cashMediumID, "importe": "5.00", "motivo": "Fondo de caja", "referencia": "arqueo"}
+	manual := requestKey(h, c, "POST", branch+"/caja/movimientos", manualBody, "flow-cash-manual")
+	status(t, manual, 201)
+	manualReplay := requestKey(h, c, "POST", branch+"/caja/movimientos", manualBody, "flow-cash-manual")
+	status(t, manualReplay, 201)
+	if string(manual.body) != string(manualReplay.body) {
+		t.Fatal("manual cash idempotency replay changed its response")
+	}
+	status(t, requestKey(h, c, "POST", branch+"/caja/movimientos", manualBody, "flow-cash-manual-stale"), 409)
+	active = request(h, c, "GET", branch+"/caja/actual", nil, false)
+	status(t, active, 200)
+	if e := json.Unmarshal(active.body, &cash); e != nil || cash.Version != 2 || cash.Expected != "107.50" {
+		t.Fatalf("manual movement was not reflected in active cash: %s err=%v", active.body, e)
+	}
+	status(t, requestKey(h, c, "POST", branch+"/caja/cerrar", map[string]any{"efectivo_declarado": "107.50", "version_esperada": cash.Version, "sesion_id": "00000000-0000-0000-0000-000000000001"}, "flow-cash-close-stale-session"), 409)
+	status(t, requestKey(h, c, "POST", branch+"/caja/cerrar", map[string]any{"efectivo_declarado": "107.50", "version_esperada": cash.Version, "sesion_id": cash.SessionID}, "flow-cash-close"), 200)
+	// Historical reads survive closure and page over all attention, payment and cash rows.
+	var paymentID, sessionID, localDate string
+	ctx := context.Background()
+	if err := ap.QueryRow(ctx, "SELECT id::text FROM pago WHERE cuenta_id=$1::uuid ORDER BY fecha,id LIMIT 1", confirmed.Cuenta.ID).Scan(&paymentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := ap.QueryRow(ctx, "SELECT sesion_caja_id::text FROM pago WHERE cuenta_id=$1::uuid LIMIT 1", confirmed.Cuenta.ID).Scan(&sessionID); err != nil {
+		t.Fatal(err)
+	}
+	branchParts := strings.Split(branch, "/")
+	branchID := branchParts[len(branchParts)-1]
+	if err := ap.QueryRow(ctx, "SELECT (now() AT TIME ZONE zona_horaria)::date::text FROM sucursal WHERE id=$1::uuid", branchID).Scan(&localDate); err != nil {
+		t.Fatal(err)
+	}
+	dateQuery := "?q=" + order.ID + "&desde=" + localDate + "&hasta=" + localDate + "&page=1&page_size=1"
+	status(t, request(h, c, "GET", branch+"/ventas?desde=2026-13-01", nil, false), 400)
+	status(t, request(h, c, "GET", branch+"/pagos?page_size=101", nil, false), 400)
+	sales := request(h, c, "GET", branch+"/ventas"+dateQuery, nil, false)
+	status(t, sales, 200)
+	var salesPage struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Estado  string `json:"estado_atencion"`
+			Total   string `json:"total_confirmado"`
+			Paid    string `json:"cobrado"`
+			Balance string `json:"saldo"`
+		} `json:"items"`
+		Total    int `json:"total"`
+		Page     int `json:"page"`
+		PageSize int `json:"page_size"`
+	}
+	if err := json.Unmarshal(sales.body, &salesPage); err != nil || salesPage.Total != 1 || salesPage.Page != 1 || salesPage.PageSize != 1 || len(salesPage.Items) != 1 || salesPage.Items[0].ID != order.ID || salesPage.Items[0].Estado != "cerrada" || salesPage.Items[0].Total != "3.00" || salesPage.Items[0].Paid != "3.00" || salesPage.Items[0].Balance != "0.00" {
+		t.Fatalf("closed sale history mismatch: %s err=%v", sales.body, err)
+	}
+	filtered := request(h, c, "GET", branch+"/ventas?q="+order.ID+"&estado=cerrada&canal=salon&medio=efectivo&page=1&page_size=20", nil, false)
+	status(t, filtered, 200)
+	if !strings.Contains(string(filtered.body), order.ID) {
+		t.Fatalf("sales filters did not find closed salon attendance: %s", filtered.body)
+	}
+	filteredCustom := request(h, c, "GET", branch+"/ventas?q="+order.ID+"&medio_id="+cashMethodID+"&page=1&page_size=20", nil, false)
+	status(t, filteredCustom, 200)
+	if !strings.Contains(string(filteredCustom.body), order.ID) {
+		t.Fatalf("sales custom medium filter omitted payment: %s", filteredCustom.body)
+	}
+	saleDetail := request(h, c, "GET", branch+"/ventas/"+order.ID, nil, false)
+	status(t, saleDetail, 200)
+	var saleParts struct {
+		Pedido    map[string]any   `json:"pedido"`
+		Cuenta    map[string]any   `json:"cuenta"`
+		Pagos     []map[string]any `json:"pagos"`
+		Comandas  []any            `json:"comandas"`
+		Auditoria []any            `json:"auditoria"`
+	}
+	if err := json.Unmarshal(saleDetail.body, &saleParts); err != nil || saleParts.Pedido["id"] != order.ID || len(saleParts.Pagos) != 3 || len(saleParts.Comandas) != 2 || len(saleParts.Auditoria) == 0 {
+		t.Fatalf("sale detail incomplete: %s err=%v", saleDetail.body, err)
+	}
+	payments := request(h, c, "GET", branch+"/pagos?canal=salon&medio_id="+cashMethodID+"&estado=cobrado&desde="+localDate+"&hasta="+localDate+"&page=1&page_size=10", nil, false)
+	status(t, payments, 200)
+	var paymentPage struct {
+		Items []struct {
+			ID          string `json:"id"`
+			Pedido      string `json:"pedido_id"`
+			Account     string `json:"cuenta_id"`
+			Owner       string `json:"responsable_nombre"`
+			Medium      string `json:"medio"`
+			MediumName  string `json:"medio_nombre_snapshot"`
+			MediumClass string `json:"medio_clase_snapshot"`
+			Amount      string `json:"importe"`
+			CashID      string `json:"caja_id"`
+			Session     string `json:"sesion_caja_id"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(payments.body, &paymentPage); err != nil || paymentPage.Total != 1 || len(paymentPage.Items) != 1 || paymentPage.Items[0].Pedido != order.ID || paymentPage.Items[0].Account != confirmed.Cuenta.ID || paymentPage.Items[0].Owner != "Orders Owner" || paymentPage.Items[0].Medium != "custom:"+cashMethodID || paymentPage.Items[0].MediumName != "Efectivo QR" || paymentPage.Items[0].MediumClass != "efectivo" || paymentPage.Items[0].Amount == "" || paymentPage.Items[0].CashID == "" || paymentPage.Items[0].Session != sessionID {
+		t.Fatalf("payment history mismatch: %s err=%v", payments.body, err)
+	}
+	disabledMethod := requestKey(h, c, "DELETE", root+"/medios-pago/"+cashMethodID, map[string]any{"version_esperada": 1}, "flow-method-disable")
+	status(t, disabledMethod, 200)
+	disabledReplay := requestKey(h, c, "DELETE", root+"/medios-pago/"+cashMethodID, map[string]any{"version_esperada": 1}, "flow-method-disable")
+	status(t, disabledReplay, 200)
+	if string(disabledMethod.body) != string(disabledReplay.body) {
+		t.Fatalf("payment medium DELETE idempotency replay changed its response: first=%s replay=%s", disabledMethod.body, disabledReplay.body)
+	}
+	if !strings.Contains(string(disabledMethod.body), "Efectivo QR") {
+		t.Fatalf("deactivated medium snapshot missing: %s", disabledMethod.body)
+	}
+	legacyHistory := request(h, c, "GET", branch+"/pagos?medio_id="+cashMethodID+"&page=1&page_size=10", nil, false)
+	status(t, legacyHistory, 200)
+	if !strings.Contains(string(legacyHistory.body), "Efectivo QR") {
+		t.Fatalf("deactivated medium disappeared from payment history: %s", legacyHistory.body)
+	}
+	member := requestKey(h, c, "POST", root+"/miembros", map[string]any{"email": "history-cashier@example.test", "nombre": "History Cashier", "password": password, "rol": "cajero"}, "history-member")
+	status(t, member, 201)
+	cashier := login(t, h, "history-cashier@example.test")
+	status(t, requestKey(h, cashier, "POST", root+"/medios-pago", map[string]any{"nombre": "No permitido", "clase": "otro"}, "cashier-method-denied"), 403)
+	otherActorPayments := request(h, cashier, "GET", branch+"/pagos?desde="+localDate+"&hasta="+localDate+"&page=1&page_size=10", nil, false)
+	status(t, otherActorPayments, 200)
+	var otherActorPage struct {
+		Items []map[string]any `json:"items"`
+		Total int              `json:"total"`
+	}
+	if err := json.Unmarshal(otherActorPayments.body, &otherActorPage); err != nil || otherActorPage.Total != 3 || len(otherActorPage.Items) != 3 {
+		t.Fatalf("cashier cannot see all historical payments when actor name is private: %s err=%v", otherActorPayments.body, err)
+	}
+	otherActorSale := request(h, cashier, "GET", branch+"/ventas/"+order.ID, nil, false)
+	status(t, otherActorSale, 200)
+	var otherSale struct {
+		Payments []any `json:"pagos"`
+	}
+	if err := json.Unmarshal(otherActorSale.body, &otherSale); err != nil || len(otherSale.Payments) != 3 {
+		t.Fatalf("cashier sale detail lost payments for private actor: %s err=%v", otherActorSale.body, err)
+	}
+	paymentDetail := request(h, c, "GET", branch+"/pagos/"+paymentID, nil, false)
+	status(t, paymentDetail, 200)
+	if !strings.Contains(string(paymentDetail.body), "Orders Owner") || !strings.Contains(string(paymentDetail.body), order.ID) {
+		t.Fatalf("payment detail missing history links: %s", paymentDetail.body)
+	}
+	sessions := request(h, c, "GET", branch+"/caja/sesiones?page=1&page_size=1", nil, false)
+	status(t, sessions, 200)
+	if !strings.Contains(string(sessions.body), sessionID) || !strings.Contains(string(sessions.body), "107.50") {
+		t.Fatalf("closed session missing from history: %s", sessions.body)
+	}
+	sessionsByLocalDate := request(h, c, "GET", branch+"/caja/sesiones?desde="+localDate+"&hasta="+localDate+"&page=1&page_size=10", nil, false)
+	status(t, sessionsByLocalDate, 200)
+	var sessionsPage struct {
+		Items []map[string]any `json:"items"`
+		Total int              `json:"total"`
+	}
+	if err := json.Unmarshal(sessionsByLocalDate.body, &sessionsPage); err != nil || sessionsPage.Total < 1 || !strings.Contains(string(sessionsByLocalDate.body), sessionID) {
+		t.Fatalf("cash session date range omitted the local operating date: %s err=%v", sessionsByLocalDate.body, err)
+	}
+	noSessionsInFuture := request(h, c, "GET", branch+"/caja/sesiones?desde=9999-12-30&hasta=9999-12-31&page=1&page_size=10", nil, false)
+	status(t, noSessionsInFuture, 200)
+	if err := json.Unmarshal(noSessionsInFuture.body, &sessionsPage); err != nil || sessionsPage.Total != 0 || len(sessionsPage.Items) != 0 {
+		t.Fatalf("cash session date range was ignored: %s err=%v", noSessionsInFuture.body, err)
+	}
+	sessionDetail := request(h, c, "GET", branch+"/caja/sesiones/"+sessionID+"?page=1&page_size=10", nil, false)
+	status(t, sessionDetail, 200)
+	var cashDetail struct {
+		Expected   string            `json:"esperado"`
+		Declared   string            `json:"declarado"`
+		Difference string            `json:"diferencia"`
+		Mediums    map[string]string `json:"medios"`
+		Movements  []map[string]any  `json:"movimientos"`
+		Total      int               `json:"movimientos_total"`
+		Page       int               `json:"page"`
+		PageSize   int               `json:"page_size"`
+	}
+	if err := json.Unmarshal(sessionDetail.body, &cashDetail); err != nil || cashDetail.Expected != "107.50" || cashDetail.Declared != "107.50" || cashDetail.Difference != "0.00" || cashDetail.Mediums["efectivo"] != "6.00" || cashDetail.Mediums["custom:"+cashMethodID] != "1.50" || cashDetail.Mediums["custom:"+otherMethodID] != "1.00" || cashDetail.Total != 4 || len(cashDetail.Movements) != 4 || cashDetail.Page != 1 || cashDetail.PageSize != 10 || !strings.Contains(string(sessionDetail.body), "pago_id") || !strings.Contains(string(sessionDetail.body), order.ID) || !strings.Contains(string(sessionDetail.body), "Fondo de caja") || !strings.Contains(string(sessionDetail.body), "\"origen\":\"manual\"") {
+		t.Fatalf("cash session reconciliation missing: %s", sessionDetail.body)
+	}
+	status(t, request(h, client{}, "GET", branch+"/ventas", nil, false), 401)
 	if n := scalar(t, ap, "SELECT count(*) FROM comanda c JOIN pedido p ON p.id=c.pedido_id WHERE p.id=$1", order.ID); n != 2 {
 		t.Fatalf("round replays created duplicate commands: %d", n)
 	}

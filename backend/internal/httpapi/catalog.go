@@ -33,12 +33,14 @@ func (s *business) catalogRoutes(mux *http.ServeMux) {
 		if e != nil {
 			return nil, 0, e
 		}
-		products, e := o.Products(ctx)
+		products, e := o.ProductsForBranch(ctx)
 		if e != nil {
 			return nil, 0, e
 		}
+		groups, e := o.ModifierGroups(ctx)
+		if e != nil { return nil,0,e }
 		offers, e := o.Offers(ctx, r.PathValue("sucursal_id"))
-		return map[string]any{"sucursal": branch, "categorias": cats, "productos": products, "ofertas": offers}, 200, e
+		return map[string]any{"sucursal": branch, "categorias": cats, "productos": products, "ofertas": offers, "grupos_modificadores":groups}, 200, e
 	}))
 	mux.HandleFunc("GET "+root+"/sucursales/{sucursal_id}/ofertas", s.catalogProtected(false, func(ctx context.Context, o *catalog.Operation, r *http.Request, w http.ResponseWriter) (any, int, error) {
 		v, e := o.Offers(ctx, r.PathValue("sucursal_id"))
@@ -63,6 +65,30 @@ func (s *business) catalogRoutes(mux *http.ServeMux) {
 		}
 		v, e := o.SaveOffer(ctx, r.PathValue("sucursal_id"), r.PathValue("variante_id"), catalog.Offer{Precio: *in.Precio, Disponible: *in.Disponible})
 		return v, 200, e
+	}))
+	mux.HandleFunc("GET "+root+"/sucursales/{sucursal_id}/sectores-cocina", s.catalogProtected(false, func(ctx context.Context,o *catalog.Operation,r *http.Request,w http.ResponseWriter)(any,int,error){
+		v,e:=o.KitchenSectors(ctx); return map[string]any{"sectores":v},200,e
+	}))
+	mux.HandleFunc("POST "+root+"/sucursales/{sucursal_id}/sectores-cocina", s.catalogProtected(true, func(ctx context.Context,o *catalog.Operation,r *http.Request,w http.ResponseWriter)(any,int,error){
+		var q struct{ Nombre string `json:"nombre"`; Activo *bool `json:"activo"` }; if e:=decode(w,r,&q);e!=nil{return nil,0,e}; if q.Activo==nil{return nil,0,invalid("activo es obligatorio")}
+		return executeRequiredIdempotent(ctx,w,r,o,func()(any,int,error){v,e:=o.CreateKitchenSector(ctx,q.Nombre,*q.Activo);return json.RawMessage(v),201,e})
+	}))
+	mux.HandleFunc("PATCH "+root+"/sucursales/{sucursal_id}/sectores-cocina/{id}", s.catalogProtected(true, func(ctx context.Context,o *catalog.Operation,r *http.Request,w http.ResponseWriter)(any,int,error){
+		var q struct{ Nombre *string `json:"nombre"`; Activo *bool `json:"activo"`; Version int64 `json:"version_esperada"` }; if e:=decode(w,r,&q);e!=nil{return nil,0,e}
+		return executeRequiredIdempotent(ctx,w,r,o,func()(any,int,error){v,e:=o.UpdateKitchenSector(ctx,r.PathValue("id"),q.Nombre,q.Activo,q.Version);return json.RawMessage(v),200,e})
+	}))
+	mux.HandleFunc("PUT "+root+"/sucursales/{sucursal_id}/productos/{producto_id}/sector-cocina", s.catalogProtected(true, func(ctx context.Context,o *catalog.Operation,r *http.Request,w http.ResponseWriter)(any,int,error){
+		var q struct{ Sector json.RawMessage `json:"sector_id"`; Version int64 `json:"version_esperada"` }; if e:=decode(w,r,&q);e!=nil{return nil,0,e}; if len(q.Sector)==0{return nil,0,invalid("sector_id es obligatorio")}
+		var sector *string; if string(q.Sector)!="null" { var id string; if e:=json.Unmarshal(q.Sector,&id);e!=nil||!security.ValidID(id){return nil,0,invalid("sector_id debe ser un UUID o null")}; sector=&id }
+		return executeRequiredIdempotent(ctx,w,r,o,func()(any,int,error){v,e:=o.SetProductSector(ctx,r.PathValue("producto_id"),sector,q.Version);return json.RawMessage(v),200,e})
+	}))
+	mux.HandleFunc("PUT "+root+"/sucursales/{sucursal_id}/productos/{producto_id}/favorito", s.catalogProtected(true, func(ctx context.Context,o *catalog.Operation,r *http.Request,w http.ResponseWriter)(any,int,error){
+		var q struct{ Favorito *bool `json:"favorito"` }; if e:=decode(w,r,&q);e!=nil{return nil,0,e}; if q.Favorito==nil{return nil,0,invalid("favorito es obligatorio")}
+		return executeRequiredIdempotent(ctx,w,r,o,func()(any,int,error){v,e:=o.SetFavorite(ctx,r.PathValue("producto_id"),*q.Favorito);return json.RawMessage(v),200,e})
+	}))
+	mux.HandleFunc("PUT "+root+"/sucursales/{sucursal_id}/productos/{producto_id}/componentes-combo", s.catalogProtected(true, func(ctx context.Context,o *catalog.Operation,r *http.Request,w http.ResponseWriter)(any,int,error){
+		var q struct{ Version int64 `json:"version_esperada"`; Componentes []catalog.ComboComponent `json:"componentes"` }; if e:=decode(w,r,&q);e!=nil{return nil,0,e}
+		return executeRequiredIdempotent(ctx,w,r,o,func()(any,int,error){v,e:=o.SaveComboComponents(ctx,r.PathValue("producto_id"),q.Version,q.Componentes);return json.RawMessage(v),200,e})
 	}))
 }
 func (s *business) catalogMutation(kind string, create bool) http.HandlerFunc {
