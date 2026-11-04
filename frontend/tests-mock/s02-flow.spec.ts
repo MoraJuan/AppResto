@@ -36,6 +36,7 @@ async function setup(page: Page) {
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/clientes**`, route => route.fulfill({ json: { items: [], siguiente_cursor: null } }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/eventos*`, route => route.fulfill({ json: { eventos: [], cursor: '1', recargar: false, hay_mas: false } }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/caja/cajas`, route => route.fulfill({ json: { cajas: [{ id: 'register1', nombre: 'Principal', activo: true }] } }))
+  await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/caja/sesiones*`, route => route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 20 } }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/sectores-cocina`, route => route.fulfill({ json: { sectores: [] } }))
   await page.route(`**/api/v1/comercios/${commerceId}/sucursales/${branchId}/caja/actual`, route => route.fulfill({ json: null }))
   await page.goto(`${base}/mesas`)

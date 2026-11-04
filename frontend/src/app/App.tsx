@@ -1,27 +1,31 @@
-import { BranchWorkspace } from '../features/catalog/BranchWorkspace'
 import { Breadcrumbs, WorkspaceSidebar } from '../shared/ui/WorkspaceNavigation'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { LoginPage } from '../features/auth/LoginPage'
 import { useSession } from '../features/auth/SessionProvider'
 import { roleLabels } from '../features/organization/types'
-import { CommercePage } from '../features/organization/CommercePage'
-import { BranchesPage } from '../features/organization/BranchesPage'
-import { TablesPage } from '../features/service/TablesPage'
-import { OrdersPage, OrderDetailPage } from '../features/service/OrdersPage'
-import { SalonsPage } from '../features/service/SalonsPage'
-import { KitchenPage } from '../features/service/KitchenPage'
-import { CashPage } from '../features/service/CashPage'
-import { CollectionsPage } from '../features/service/CollectionsPage'
-import { SalesPage } from '../features/service/SalesPage'
-import { PaymentDetailPage } from '../features/service/PaymentDetailPage'
-import { FinancialSaleDetailPage } from '../features/service/FinancialSaleDetailPage'
-import { CashSessionDetailPage } from '../features/service/CashSessionDetailPage'
-import { InventoryPage } from '../features/inventory/InventoryPage'
-import { PartiesPage } from '../features/parties/PartiesPage'
-import { MembersPage } from '../features/organization/MembersPage'
 import { ErrorNotice, Loading } from '../shared/ui/Feedback'
 import { errorMessage } from '../shared/api/client'
+
+const BranchWorkspace = lazy(() => import('../features/catalog/BranchWorkspace').then(module => ({ default: module.BranchWorkspace })))
+const CommercePage = lazy(() => import('../features/organization/CommercePage').then(module => ({ default: module.CommercePage })))
+const BranchesPage = lazy(() => import('../features/organization/BranchesPage').then(module => ({ default: module.BranchesPage })))
+const MembersPage = lazy(() => import('../features/organization/MembersPage').then(module => ({ default: module.MembersPage })))
+const TablesPage = lazy(() => import('../features/service/TablesPage').then(module => ({ default: module.TablesPage })))
+const OrdersPage = lazy(() => import('../features/service/OrdersPage').then(module => ({ default: module.OrdersPage })))
+const OrderDetailPage = lazy(() => import('../features/service/OrdersPage').then(module => ({ default: module.OrderDetailPage })))
+const SalonsPage = lazy(() => import('../features/service/SalonsPage').then(module => ({ default: module.SalonsPage })))
+const KitchenPage = lazy(() => import('../features/service/KitchenPage').then(module => ({ default: module.KitchenPage })))
+const CashPage = lazy(() => import('../features/service/CashPage').then(module => ({ default: module.CashPage })))
+const CollectionsPage = lazy(() => import('../features/service/CollectionsPage').then(module => ({ default: module.CollectionsPage })))
+const SalesPage = lazy(() => import('../features/service/SalesPage').then(module => ({ default: module.SalesPage })))
+const PaymentDetailPage = lazy(() => import('../features/service/PaymentDetailPage').then(module => ({ default: module.PaymentDetailPage })))
+const FinancialSaleDetailPage = lazy(() => import('../features/service/FinancialSaleDetailPage').then(module => ({ default: module.FinancialSaleDetailPage })))
+const CashSessionDetailPage = lazy(() => import('../features/service/CashSessionDetailPage').then(module => ({ default: module.CashSessionDetailPage })))
+const InventoryPage = lazy(() => import('../features/inventory/InventoryPage').then(module => ({ default: module.InventoryPage })))
+const PartiesPage = lazy(() => import('../features/parties/PartiesPage').then(module => ({ default: module.PartiesPage })))
+
+function RouteLoading() { return <Loading label="Cargando sección…" /> }
 
 function CommercePicker() {
   const { session } = useSession()
@@ -72,7 +76,7 @@ export function App() {
   if (status === 'checking') return <main className="boot-state"><Loading label="Comprobando tu sesión…" /></main>
   if (status === 'error') return <main className="boot-state"><ErrorNotice message={message} retry={() => { void refresh() }} /></main>
   if (status === 'anonymous') return <LoginPage />
-  return <Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="mesas/:mesaId" element={<TablesPage />} /><Route path="configuracion-mesas" element={<SalonsPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /><Route path="cocina" element={<KitchenPage />} /><Route path="cobros" element={<CollectionsPage />} /><Route path="ventas" element={<SalesPage />} /><Route path="ventas/:ventaId" element={<FinancialSaleDetailPage />} /><Route path="pagos/:pagoId" element={<PaymentDetailPage />} /><Route path="caja" element={<CashPage />} /><Route path="caja/sesiones/:sesionId" element={<CashSessionDetailPage />} /><Route path="stock" element={<InventoryPage />} /><Route path="clientes" element={<PartiesPage />} /></Route></Route><Route element={<Shell />}>
+  return <Suspense fallback={<main className="route-loading" aria-live="polite"><RouteLoading /></main>}><Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="mesas/:mesaId" element={<TablesPage />} /><Route path="configuracion-mesas" element={<SalonsPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /><Route path="cocina" element={<KitchenPage />} /><Route path="cobros" element={<CollectionsPage />} /><Route path="ventas" element={<SalesPage />} /><Route path="ventas/:ventaId" element={<FinancialSaleDetailPage />} /><Route path="pagos/:pagoId" element={<PaymentDetailPage />} /><Route path="caja" element={<CashPage />} /><Route path="caja/sesiones/:sesionId" element={<CashSessionDetailPage />} /><Route path="stock" element={<InventoryPage />} /><Route path="clientes" element={<PartiesPage />} /></Route></Route><Route element={<Shell />}>
     <Route path="/comercios" element={<CommercePicker />} />
     <Route path="/comercios/:commerceId" element={<CommerceBoundary />}>
       <Route index element={<Navigate to="sucursales" replace />} />
@@ -81,6 +85,6 @@ export function App() {
       <Route path="empleados" element={<MembersPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/comercios" replace />} />
-  </Route></Routes>
+  </Route></Routes></Suspense>
 }
 
