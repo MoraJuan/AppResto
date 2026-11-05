@@ -302,6 +302,7 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	// A competing tenant context cannot create an order for this commerce through the service.
 	otherClient := login(t, h, "orders-other@example.test")
 	status(t, request(h, otherClient, "GET", branch+"/pedidos", nil, false), 403)
+	testCancellationFlow(t, h, ap, c, branch, variant)
 	testDiningFlow(t, h, ap, c, branch, variant)
 	testAccountsTransferFlow(t, h, ap, c, branch, variant)
 	_ = winning
@@ -698,6 +699,14 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 	if !strings.Contains(string(customerSales.body), order.ID) || !strings.Contains(string(customerSales.body), `"cobrado":"2.00"`) || !strings.Contains(string(customerSales.body), `"saldo":"1.00"`) {
 		t.Fatalf("customer sales omitted confirmed partially paid attendance: %s", customerSales.body)
 	}
+	// Paid attention needs a refund workflow; cancellation must never erase its ledger.
+	status(t, requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/cancelar", map[string]any{"version_esperada": paid.Pedido.Version, "motivo": "No borrar cobros"}, "flow-cancel-paid"), 409)
+	if scalar(t, ap, "SELECT count(*) FROM pago WHERE cuenta_id=$1::uuid", confirmed.Cuenta.ID) != 2 {
+		t.Fatal("failed cancellation changed payment ledger")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM cuenta_venta WHERE id=$1::uuid AND estado='confirmada'", confirmed.Cuenta.ID) != 1 {
+		t.Fatal("failed cancellation annulled paid account")
+	}
 	over := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio": "credito", "importe": "2.00"}}, "cerrar": true}, "flow-payment-overpay")
 	status(t, over, 409)
 	closeBody := map[string]any{"version_esperada": paid.Pedido.Version, "pagos": []map[string]any{{"medio_id": cashMethodID, "importe": "1.00", "propina": "0.50", "efectivo_recibido": "2.00"}}, "cerrar": true}
@@ -924,4 +933,85 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 	if n := scalar(t, ap, "SELECT count(*) FROM comanda c JOIN pedido p ON p.id=c.pedido_id WHERE p.id=$1", order.ID); n != 2 {
 		t.Fatalf("round replays created duplicate commands: %d", n)
 	}
+}
+
+func testCancellationFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, branch, variant string) {
+	t.Helper()
+	tableResult := requestKey(h, c, "POST", branch+"/mesas", map[string]any{"numero": 91, "capacidad": 4}, "cancel-table")
+	status(t, tableResult, 201)
+	table := objectID(t, tableResult)
+	opened := requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "salon", "mesa_id": table}, "cancel-open")
+	status(t, opened, 201)
+	order := objectID(t, opened)
+	path := branch + "/pedidos/" + order
+	status(t, requestKey(h, c, "PUT", path+"/borrador", map[string]any{"version_esperada": 1, "items": []map[string]any{{"variante_id": variant, "cantidad": "1"}}}, "cancel-draft"), 200)
+	status(t, requestKey(h, c, "POST", path+"/confirmar", map[string]any{"version_esperada": 2}, "cancel-confirm"), 200)
+	confirmed := requestKey(h, c, "POST", path+"/cuenta/confirmar", map[string]any{"version_esperada": 3}, "cancel-account")
+	status(t, confirmed, 200)
+	var account struct {
+		Pedido struct {
+			Version int64 `json:"version"`
+		} `json:"pedido"`
+		Cuenta struct {
+			ID string `json:"id"`
+		} `json:"cuenta"`
+	}
+	if err := json.Unmarshal(confirmed.body, &account); err != nil {
+		t.Fatal(err)
+	}
+	v := account.Pedido.Version
+	// A stale cancellation must not annul accounts, items, or emit an event.
+	beforeEvents := scalar(t, ap, "SELECT count(*) FROM evento_salida WHERE entidad_id=$1::uuid", order)
+	status(t, requestKey(h, c, "POST", path+"/cancelar", map[string]any{"version_esperada": v - 1, "motivo": "stale"}, "cancel-stale"), 409)
+	if scalar(t, ap, "SELECT count(*) FROM cuenta_venta WHERE id=$1::uuid AND estado='confirmada'", account.Cuenta.ID) != 1 {
+		t.Fatal("stale cancellation changed confirmed account")
+	}
+	var command, item string
+	if err := ap.QueryRow(context.Background(), "SELECT c.id::text,i.id::text FROM comanda c JOIN item_pedido i ON i.ronda_id=c.ronda_id WHERE c.pedido_id=$1::uuid", order).Scan(&command, &item); err != nil {
+		t.Fatal(err)
+	}
+	cancelBody := map[string]any{"version_esperada": v, "motivo": "Cliente cancela atencion"}
+	cancelled := requestKey(h, c, "POST", path+"/cancelar", cancelBody, "cancel-success")
+	status(t, cancelled, 200)
+	replay := requestKey(h, c, "POST", path+"/cancelar", cancelBody, "cancel-success")
+	status(t, replay, 200)
+	if string(cancelled.body) != string(replay.body) {
+		t.Fatal("cancel replay changed response")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM cuenta_venta WHERE id=$1::uuid AND estado='anulada' AND total=1", account.Cuenta.ID) != 1 {
+		t.Fatal("unpaid confirmed account not annulled with history preserved")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM item_pedido WHERE pedido_id=$1::uuid AND estado='activo'", order) != 0 {
+		t.Fatal("cancel left active items")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM item_pedido WHERE pedido_id=$1::uuid AND estado_cocina='cancelado'", order) != 1 {
+		t.Fatal("cancel did not stop kitchen")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM asignacion_item_cuenta WHERE cuenta_id=$1::uuid", account.Cuenta.ID) != 1 {
+		t.Fatal("cancel erased account allocations")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM evento_salida WHERE entidad_id=$1::uuid", order) != beforeEvents+1 {
+		t.Fatal("cancel event missing or duplicated")
+	}
+	if scalar(t, ap, "SELECT count(*) FROM auditoria WHERE entidad_id=$1::uuid AND accion='pedido.cancelar' AND motivo='Cliente cancela atencion'", order) != 1 {
+		t.Fatal("cancel audit/reason missing")
+	}
+	for i, op := range []struct {
+		method, suffix string
+		body           map[string]any
+	}{
+		{"POST", "/confirmar", map[string]any{"version_esperada": v + 1}},
+		{"POST", "/cuenta/confirmar", map[string]any{"version_esperada": v + 1}},
+		{"PUT", "/borrador", map[string]any{"version_esperada": v + 1, "items": []map[string]any{{"variante_id": variant, "cantidad": "1"}}}},
+		{"POST", "/items", map[string]any{"version_esperada": v + 1, "variante_id": variant, "cantidad": "1"}},
+		{"POST", "/pagos", map[string]any{"version_esperada": v + 1, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00"}}, "cerrar": true}},
+	} {
+		status(t, requestKey(h, c, op.method, path+op.suffix, op.body, fmt.Sprintf("cancel-block-%d", i)), 409)
+	}
+	status(t, requestKey(h, c, "PATCH", branch+"/comandas/"+command+"/items/"+item, map[string]any{"version_esperada": v + 1, "estado_cocina": "en_preparacion"}, "cancel-kitchen"), 409)
+	if scalar(t, ap, "SELECT count(*) FROM pago WHERE cuenta_id=$1::uuid", account.Cuenta.ID) != 0 {
+		t.Fatal("cancelled account accepted payment")
+	}
+	// Opening a new attendance proves the unique occupied-table guard was released.
+	status(t, requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "salon", "mesa_id": table}, "cancel-reopen"), 201)
 }

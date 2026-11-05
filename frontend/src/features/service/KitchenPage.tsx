@@ -4,6 +4,7 @@ import type { CommerceAccess } from '../organization/types'
 import { serviceApi } from './api'
 import type { KitchenState } from './types'
 import { useResource } from '../../shared/hooks/useResource'
+import { formatQuantity } from '../../shared/quantity'
 import { useBranchRefresh } from './useBranchRefresh'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
@@ -49,7 +50,7 @@ function KitchenWorkspace({ commerce, branchId }: { commerce: CommerceAccess; br
         <ul className="kitchen-items">{ticket.items.filter(item => item.estado === 'activo' && item.estado_cocina !== 'entregado' && item.estado_cocina !== 'cancelado').map(item => {
           const state = item.estado_cocina ?? 'pendiente'
           const next = state === 'pendiente' || state === 'sin_enviar' ? 'en_preparacion' : state === 'en_preparacion' ? 'listo' : state === 'listo' && canHandoff(role) ? 'entregado' : null
-          return <li key={item.id} className={`kitchen-item kitchen-${state}`}><div><strong>{item.cantidad} × {item.descripcion_snapshot ?? item.nombre ?? 'Producto'}</strong><span className="kitchen-item-state">{label[state]}{item.sector_nombre_snapshot ? ` · ${item.sector_nombre_snapshot}` : ''}</span>{item.modificadores?.length ? <p className="small">{item.modificadores.map(modifier => modifier.nombre_snapshot).join(' · ')}</p> : null}{item.componentes_combo_snapshot?.length ? <p className="small">Incluye: {item.componentes_combo_snapshot.map(component => `${component.cantidad} × ${component.nombre_snapshot}`).join(' · ')}</p> : null}{item.observaciones && <p className="field-hint">{item.observaciones}</p>}</div>{next && <button className={`button ${next === 'entregado' ? 'secondary' : 'primary'}`} disabled={Boolean(busy)} onClick={() => void transition(ticket.id, item.id, next, ticket.version_pedido)}>{busy === item.id ? 'Guardando…' : next === 'en_preparacion' ? 'Iniciar preparación' : next === 'listo' ? 'Marcar listo' : 'Marcar entregado'}</button>}</li>
+          return <li key={item.id} className={`kitchen-item kitchen-${state}`}><div><strong>{formatQuantity(item.cantidad)} × {item.descripcion_snapshot ?? item.nombre ?? 'Producto'}</strong><span className="kitchen-item-state">{label[state]}{item.sector_nombre_snapshot ? ` · ${item.sector_nombre_snapshot}` : ''}</span>{item.modificadores?.length ? <p className="small">{item.modificadores.map(modifier => modifier.nombre_snapshot).join(' · ')}</p> : null}{item.componentes_combo_snapshot?.length ? <p className="small">Incluye: {item.componentes_combo_snapshot.map(component => `${formatQuantity(component.cantidad)} × ${component.nombre_snapshot}`).join(' · ')}</p> : null}{item.observaciones && <p className="field-hint">{item.observaciones}</p>}</div>{next && <button className={`button ${next === 'entregado' ? 'secondary' : 'primary'}`} disabled={Boolean(busy)} onClick={() => void transition(ticket.id, item.id, next, ticket.version_pedido)}>{busy === item.id ? 'Guardando…' : next === 'en_preparacion' ? 'Iniciar preparación' : next === 'listo' ? 'Marcar listo' : 'Marcar entregado'}</button>}</li>
         })}</ul>
       </article>)}</div> : <div className="empty-state"><h2>No hay comandas pendientes</h2><p>Las rondas confirmadas aparecerán aquí cuando el salón envíe nuevos pedidos.</p></div>)}
   </section>

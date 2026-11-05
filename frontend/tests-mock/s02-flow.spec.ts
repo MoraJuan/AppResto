@@ -181,6 +181,8 @@ test('separa consumo entre cuentas sin duplicar y un pago parcial conserva la at
   await page.getByRole('link', { name: /Mesa 4, Libre/ }).click()
   await page.getByLabel('Comensales').fill('2')
   await page.getByRole('button', { name: 'Abrir mesa' }).click()
+  await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Dividir cuenta', exact: true }).click()
   await page.getByLabel('Etiqueta').fill('Cuenta A')
   await page.getByRole('button', { name: 'Crear cuenta' }).click()
   await expect(page.getByText('Cuenta A', { exact: true })).toBeVisible()

@@ -362,9 +362,9 @@ dialog::backdrop { background: #0f172ae0; opacity: .6; }
 .floor-table.unavailable .floor-table-status::before { content: '—'; color: #6b7280; }
 .floor-table-detail, .floor-table-total { color: var(--text); font-size: .75rem; }
 .floor-table-total { font-variant-numeric: tabular-nums; }
-.service-drawer-dialog { position: fixed; inset: 0 0 0 auto; width: min(960px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 16px 0 0 16px; overflow: auto; background: var(--surface); color: var(--text); box-shadow: -14px 0 50px #0b1d1420; }
+.service-drawer-dialog { position: fixed; inset: 0 0 0 auto; width: min(960px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 16px 0 0 16px; overflow: auto; background: var(--surface); color: var(--text); box-shadow: -14px 0 40px #0b1d1418; }
 .service-drawer-dialog::backdrop { background: #10201966; }
-.service-drawer-dialog .modal-heading { position: sticky; top: 0; z-index: 2; padding: 18px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.service-drawer-dialog > .modal-heading { margin-bottom: 0; padding: 18px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .service-drawer-body { padding: 22px 24px 36px; }
 .table-open-panel form, .cash-open-inline { display: flex; flex-direction: column; }
 .table-open-panel textarea { width: 100%; min-height: 84px; border: 1px solid #bdccc1; border-radius: 8px; padding: 10px 12px; font: inherit; resize: vertical; margin: 0 0 18px; }
@@ -386,9 +386,6 @@ h2 { letter-spacing: -.01em; }
 .financial-table td:nth-last-child(-n+3), .financial-table th:nth-last-child(-n+3) { font-variant-numeric: tabular-nums; }
 .floor-table { box-shadow: none; transition: background-color .15s ease, border-color .15s ease; min-height: 44px; }
 .floor-table:hover { transform: none; box-shadow: none; }
-.service-drawer-dialog { box-shadow: -14px 0 40px #0b1d1418; }
-.service-drawer-dialog .service-drawer-body { padding-bottom: 88px; }
-.service-drawer-dialog .table-order-actions { position: sticky; bottom: 0; z-index: 2; margin: 20px -24px -24px; padding: 16px 24px; background: var(--surface); border-top: 1px solid var(--line); }
 .financial-table-wrap { max-width: 100%; }
 .financial-table th, .financial-table td { padding: 12px; }
 .route-loading { min-height: 100dvh; display: grid; place-items: start center; padding: 15vh 24px; }
@@ -420,7 +417,6 @@ h2 { letter-spacing: -.01em; }
 }
 @media (max-width: 800px) {
   .workspace-sidebar nav a { min-height: 44px; }
-  .service-drawer-dialog .table-order-actions { margin: 20px -14px -14px; padding: 12px 14px; }
 }
 .table-order-summary p { margin: 6px 0 0; color: var(--muted); }
 .table-order-totals { display: flex; flex-direction: column; gap: 3px; text-align: right; font-size: .83rem; color: var(--muted); }
@@ -620,8 +616,75 @@ h2 { letter-spacing: -.01em; }
   .floor-table-number { overflow-wrap: normal; }
   .floor-table-status { white-space: nowrap; }
 }
-.service-drawer-dialog .table-order-summary { position: sticky; top: 76px; z-index: 1; background: var(--surface); padding-top: 12px; }
+/* Keep the table panel on one scroll surface and give its amount clear priority. */
+.service-drawer-dialog {
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  --drawer-gutter: 24px;
+}
+.service-drawer-dialog[open] { display: flex; }
+.service-drawer-dialog > .modal-heading { flex: 0 0 auto; }
+.service-drawer-dialog > .service-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 22px var(--drawer-gutter) 0;
+  overflow-wrap: anywhere;
+}
+.service-drawer-dialog .quick-products { max-height: none; overflow: visible; }
+.service-drawer-dialog .table-order-summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 4px 12px #0b1d1410;
+}
+.service-drawer-dialog .table-order-totals {
+  min-width: min(220px, 42%);
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--muted);
+}
+.service-drawer-dialog .table-order-totals strong {
+  color: var(--primary-ink);
+  font-size: clamp(1.4rem, 2vw, 1.8rem);
+  line-height: 1.2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.service-drawer-dialog .table-order-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 20px calc(-1 * var(--drawer-gutter)) 0;
+  padding: 16px var(--drawer-gutter) max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  background: var(--surface);
+  box-shadow: 0 -6px 14px #0b1d140a;
+}
 @media (max-width: 767px) {
+  .service-drawer-dialog { --drawer-gutter: 14px; }
+  .service-drawer-dialog > .modal-heading { padding: 14px; }
+  .service-drawer-dialog .table-order-summary { position: static; flex-direction: column; align-items: stretch; gap: 10px; }
+  .service-drawer-dialog .table-order-totals { min-width: 0; align-items: flex-start; }
+  .service-drawer-dialog .table-order-actions { flex-direction: column; padding-top: 12px; }
+  .service-drawer-dialog .table-order-actions .button { width: 100%; }
+  .service-drawer-dialog .service-meta-form { flex-direction: column; align-items: stretch; }
+}
+/* Shrink grid/flex children instead of widening the drawer for long labels. */
+.service-drawer-dialog :is(.table-order-summary > div, .panel-heading > div, .account-card-heading > div, .service-meta-form > div, .new-account-form > div, .payment-row > *, .account-payment-row > *) { min-width: 0; }
+.service-drawer-dialog :is(.panel-heading, .account-card-heading, .account-header-actions, .round-history-heading, .draft-line-controls) { flex-wrap: wrap; }
+.service-drawer-dialog :is(input, select, textarea, .button) { max-width: 100%; }
+.service-drawer-dialog .catalog-category-tabs { flex-wrap: wrap; overflow: visible; }
+@media (max-height: 700px) {
   .service-drawer-dialog .table-order-summary { position: static; }
 }
 .nested-panel { margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--background); }

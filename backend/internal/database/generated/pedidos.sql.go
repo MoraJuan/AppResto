@@ -86,7 +86,7 @@ func (q *Queries) ActualizarDatosPedido(ctx context.Context, arg ActualizarDatos
 }
 
 const actualizarEstadoCocina = `-- name: ActualizarEstadoCocina :execrows
-WITH p AS (UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$2::uuid AND sucursal_id=$3::uuid AND id=(SELECT pedido_id FROM comanda WHERE comercio_id=$2::uuid AND sucursal_id=$3::uuid AND id=$5::uuid) AND version=$6::bigint RETURNING id)
+WITH p AS (UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$2::uuid AND sucursal_id=$3::uuid AND id=(SELECT pedido_id FROM comanda WHERE comercio_id=$2::uuid AND sucursal_id=$3::uuid AND id=$5::uuid) AND estado<>'cancelado' AND version=$6::bigint RETURNING id)
 UPDATE item_pedido i SET estado_cocina=$1::text,actualizado_en=now() FROM p JOIN comanda c ON c.comercio_id=$2::uuid AND c.sucursal_id=$3::uuid AND c.id=$5::uuid WHERE i.comercio_id=$2::uuid AND i.sucursal_id=$3::uuid AND i.pedido_id=p.id AND i.ronda_id=c.ronda_id AND i.id=$4::uuid AND i.estado='activo' AND i.estado_cocina IN ('pendiente','en_preparacion','listo') AND ((i.estado_cocina='pendiente' AND $1::text='en_preparacion') OR (i.estado_cocina='en_preparacion' AND $1::text='listo') OR (i.estado_cocina='listo' AND $1::text='entregado'))
 `
 
@@ -273,8 +273,19 @@ func (q *Queries) CancelarItemsPedido(ctx context.Context, arg CancelarItemsPedi
 }
 
 const cancelarPedido = `-- name: CancelarPedido :execrows
-WITH canceled_accounts AS (UPDATE cuenta_venta c SET estado='anulada',version=version+1 WHERE c.comercio_id=$1::uuid AND c.sucursal_id=$2::uuid AND c.pedido_id=$3::uuid AND c.estado='abierta' AND NOT EXISTS(SELECT 1 FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id) RETURNING c.id)
-UPDATE pedido SET estado='cancelado',version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=pedido.comercio_id AND c.sucursal_id=pedido.sucursal_id AND c.pedido_id=pedido.id AND (c.estado<>'abierta' OR EXISTS(SELECT 1 FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id))) AND NOT EXISTS(SELECT 1 FROM traslado_consumo t WHERE t.comercio_id=pedido.comercio_id AND t.sucursal_id=pedido.sucursal_id AND (t.pedido_origen_id=pedido.id OR t.pedido_destino_id=pedido.id))
+WITH eligible AS MATERIALIZED (
+ SELECT p.id,p.comercio_id,p.sucursal_id FROM pedido p
+ WHERE p.comercio_id=$1::uuid AND p.sucursal_id=$2::uuid
+ AND p.id=$3::uuid AND p.estado='abierto' AND p.version=$4::bigint
+ AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.comercio_id=p.comercio_id AND c.sucursal_id=p.sucursal_id AND c.pedido_id=p.id AND (c.estado NOT IN ('abierta','confirmada','anulada') OR EXISTS(SELECT 1 FROM pago pa WHERE pa.comercio_id=c.comercio_id AND pa.sucursal_id=c.sucursal_id AND pa.cuenta_id=c.id)))
+ AND NOT EXISTS(SELECT 1 FROM traslado_consumo t WHERE t.comercio_id=p.comercio_id AND t.sucursal_id=p.sucursal_id AND (t.pedido_origen_id=p.id OR t.pedido_destino_id=p.id))
+ FOR UPDATE OF p
+), canceled_accounts AS (
+ UPDATE cuenta_venta c SET estado='anulada',version=c.version+1 FROM eligible p
+ WHERE c.comercio_id=p.comercio_id AND c.sucursal_id=p.sucursal_id AND c.pedido_id=p.id AND c.estado IN ('abierta','confirmada') RETURNING c.id
+)
+UPDATE pedido p SET estado='cancelado',cerrado_en=now(),version=p.version+1,actualizado_en=now()
+FROM eligible e WHERE p.comercio_id=e.comercio_id AND p.sucursal_id=e.sucursal_id AND p.id=e.id
 `
 
 type CancelarPedidoParams struct {
@@ -284,6 +295,8 @@ type CancelarPedidoParams struct {
 	VersionEsperada int64
 }
 
+// Lock the attendance before its accounts, matching confirmation/payment lock order.
+// Never cancel an attendance with ledger entries or transferred consumption.
 func (q *Queries) CancelarPedido(ctx context.Context, arg CancelarPedidoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, cancelarPedido,
 		arg.ComercioID,

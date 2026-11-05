@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { diningOwnerEmail, password } from './fixtures'
 
-test('atenciones reales: divide cuentas, separa propina y deja traza del traslado', async ({ page }) => {
+test('atenciones reales: divide cuentas, separa propina, traslada y cierra ambas mesas', async ({ page }) => {
   await login(page)
   await page.getByRole('link').filter({ hasText: 'resto-dining-e2e' }).click()
   await page.getByRole('article').first().getByRole('link', { name: 'Abrir software' }).click()
@@ -35,19 +35,29 @@ test('atenciones reales: divide cuentas, separa propina y deja traza del traslad
   await page.getByRole('link', { name: /Mesa 80.*Libre/ }).click()
   await page.getByLabel('Comensales').fill('2')
   await page.getByRole('button', { name: 'Abrir mesa', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Dividir cuenta', exact: true }).click()
   await page.getByLabel('Etiqueta').fill('Cuenta A')
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
+  await expect(page.locator('.account-card').filter({ hasText: 'Cuenta A' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toBeEnabled()
   await page.getByLabel('Etiqueta').fill('Cuenta B')
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
+  await expect(page.locator('.account-card').filter({ hasText: 'Cuenta B' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toBeEnabled()
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: /Plato para dividir/ }).click()
-    await page.getByRole('button', { name: 'Agregar al consumo', exact: true }).click()
+    await page.getByRole('button', { name: /^Plato para dividir/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Guardado' })).toBeVisible()
   }
   await page.getByRole('button', { name: /Confirmar pedido/ }).click()
+  await expect(page.locator('.round-history-card')).toHaveCount(1)
   await page.getByLabel('Cantidad para Cuenta A de Plato para dividir').fill('1')
+  await expect(page.locator('.account-card').filter({ hasText: 'Cuenta A' }).getByRole('button', { name: 'Confirmar cuenta para cobro' })).toBeDisabled()
   await page.locator('.account-card').filter({ hasText: 'Cuenta A' }).getByRole('button', { name: 'Guardar asignación' }).click()
+  await expect(page.locator('.account-card').filter({ hasText: 'Cuenta A' }).getByRole('button', { name: 'Confirmar cuenta para cobro' })).toBeEnabled()
   await page.getByLabel('Cantidad para Cuenta B de Plato para dividir').fill('1')
   await page.locator('.account-card').filter({ hasText: 'Cuenta B' }).getByRole('button', { name: 'Guardar asignación' }).click()
+  await expect(page.locator('.account-card').filter({ hasText: 'Cuenta B' }).getByRole('button', { name: 'Confirmar cuenta para cobro' })).toBeEnabled()
   await page.locator('.account-card').filter({ hasText: 'Cuenta A' }).getByRole('button', { name: 'Confirmar cuenta para cobro' }).click()
   await page.locator('.account-card').filter({ hasText: 'Cuenta A' }).getByLabel('Importe').fill('700.00')
   await page.locator('.account-card').filter({ hasText: 'Cuenta A' }).getByLabel('Propina').fill('20.00')
@@ -61,6 +71,7 @@ test('atenciones reales: divide cuentas, separa propina y deja traza del traslad
   await page.getByRole('link', { name: /Mesa 81.*Libre/ }).click()
   await page.getByLabel('Comensales').fill('1')
   await page.getByRole('button', { name: 'Abrir mesa', exact: true }).click()
+  await page.getByRole('button', { name: 'Dividir cuenta', exact: true }).click()
   await page.getByLabel('Etiqueta').fill('Destino')
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
   await page.getByRole('button', { name: 'Cerrar formulario', exact: true }).click()
@@ -72,20 +83,18 @@ test('atenciones reales: divide cuentas, separa propina y deja traza del traslad
   await page.getByLabel('Cantidad a trasladar').fill('0.5')
   await page.getByLabel('Motivo').fill('Reubicar parte del consumo')
   await page.getByRole('button', { name: 'Confirmar traslado', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Consumo trasladado a otras atenciones' })).toContainText('Reubicar parte del consumo')
-  await expect(page.getByRole('region', { name: 'Consumo trasladado a otras atenciones' })).toContainText('Atención')
   await expect(page.locator('.round-history-card')).toHaveCount(1)
-  await expect(page.locator('.round-history-card li')).toHaveCount(2)
+  await expect(page.getByRole('status').filter({ hasText: 'Consumo trasladado a la atenci' })).toBeVisible()
+  await expect(page.locator('.round-history-card li')).toHaveCount(1)
   await chargeAccount(page, 'Cuenta B')
-  await page.getByRole('button', { name: 'Cerrar formulario', exact: true }).click()
   await page.getByRole('link', { name: /Mesa 81.*Ocupada/ }).click()
   await chargeAccount(page, 'Destino')
-  await page.getByRole('button', { name: 'Cerrar formulario', exact: true }).click()
   await expect(page.getByRole('link', { name: /Mesa 80.*Libre/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Mesa 81.*Libre/ })).toBeVisible()
   await page.getByRole('link', { name: 'Caja', exact: true }).click()
   await page.getByRole('button', { name: 'Cerrar caja y arqueo', exact: true }).click()
-  await expect(page.getByLabel('Efectivo declarado')).not.toHaveValue('')
+  await expect(page.getByLabel('Efectivo declarado')).toHaveValue('')
+  await page.getByLabel('Efectivo declarado').fill('1520.00')
   await page.getByRole('button', { name: 'Confirmar cierre', exact: true }).click()
   await page.getByRole('link', { name: 'Cobros', exact: true }).click()
   await page.getByRole('tab', { name: 'Historial' }).click()
@@ -97,6 +106,7 @@ test('atenciones reales: divide cuentas, separa propina y deja traza del traslad
 
 async function chargeAccount(page: Page, label: string) {
   const account = page.locator('.account-card').filter({ hasText: label })
+  await expect(account).toBeVisible()
   if (await account.getByRole('button', { name: 'Confirmar cuenta para cobro' }).count()) {
     await account.getByRole('button', { name: 'Confirmar cuenta para cobro' }).click()
   }
@@ -104,7 +114,7 @@ async function chargeAccount(page: Page, label: string) {
   const amount = await account.getByLabel('Importe').inputValue()
   await account.getByLabel('Efectivo recibido').fill(amount)
   await account.getByRole('button', { name: 'Cobrar y cerrar esta cuenta', exact: true }).click()
-  await expect(account).toContainText('cerrada')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 }
 
 async function login(page: Page) {
