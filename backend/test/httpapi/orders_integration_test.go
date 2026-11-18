@@ -1004,7 +1004,7 @@ func testCancellationFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c clie
 		{"POST", "/cuenta/confirmar", map[string]any{"version_esperada": v + 1}},
 		{"PUT", "/borrador", map[string]any{"version_esperada": v + 1, "items": []map[string]any{{"variante_id": variant, "cantidad": "1"}}}},
 		{"POST", "/items", map[string]any{"version_esperada": v + 1, "variante_id": variant, "cantidad": "1"}},
-		{"POST", "/pagos", map[string]any{"version_esperada": v + 1, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00"}}, "cerrar": true}},
+		{"POST", "/pagos", map[string]any{"version_esperada": v + 1, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.00"}}, "cerrar": true}},
 	} {
 		status(t, requestKey(h, c, op.method, path+op.suffix, op.body, fmt.Sprintf("cancel-block-%d", i)), 409)
 	}

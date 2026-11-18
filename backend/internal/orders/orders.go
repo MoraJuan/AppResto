@@ -252,6 +252,18 @@ func (o *Operation) SaveDraft(ctx context.Context, pedido string, version int64,
 	if e != nil {
 		return nil, e
 	}
+	// GuardarBorrador reports zero rows both for unavailable products and for a
+	// stale/closed order; resolve the latter here so it is a conflict, not invalid input.
+	var current struct {
+		State   string `json:"estado"`
+		Version int64  `json:"version"`
+	}
+	if e = json.Unmarshal(before, &current); e != nil {
+		return nil, e
+	}
+	if current.State != "abierto" || current.Version != version {
+		return nil, apperror.New(apperror.Conflict, "El pedido cambió o ya no está abierto")
+	}
 	n, e := o.repo.SaveDraft(ctx, o.commerce, o.branch, pedido, o.actor.ID, version, body)
 	if e != nil {
 		return nil, e

@@ -107,7 +107,8 @@ func (r *Repository) ValidateDraftPrices(ctx context.Context, c, b, pedido strin
 func (r *Repository) ConfirmRound(ctx context.Context, c, b, pedido, actor string, version int64) (json.RawMessage, error) {
 	v, e := r.q.ConfirmarRonda(ctx, db.ConfirmarRondaParams{ComercioID: id(c), SucursalID: id(b), PedidoID: id(pedido), ActorID: id(actor), VersionEsperada: version})
 	if e != nil {
-		return nil, database.ApplicationError(e)
+		// The service already loaded the order: no row means a stale version, a closed/cancelled order or an empty draft.
+		return nil, conflictOnMissing(e, "El pedido cambió, ya no está abierto o no tiene borrador para confirmar")
 	}
 	var confirmed struct {
 		RoundID string `json:"ronda_id"`
