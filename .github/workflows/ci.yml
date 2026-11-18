@@ -34,6 +34,8 @@ jobs:
           --health-retries 15
     env:
       GOTOOLCHAIN: local
+      # En el contenedor, git rechaza el checkout (otro dueño) y el stamping VCS falla.
+      GOFLAGS: -buildvcs=false
       RUN_INTEGRATION: '1'
       TEST_ADMIN_DATABASE_URL: postgres://test_admin:integration_only_password@postgres-test:5432/app_resto_test?sslmode=disable
       TEST_DATABASE_URL: postgres://app_resto_app:integration_app_password@postgres-test:5432/app_resto_test?sslmode=disable
