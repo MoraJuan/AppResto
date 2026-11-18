@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (vet, unit e integración)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # El job corre en contenedor para que la base sea accesible como host
+    # `postgres-test`: la suite de integración rechaza cualquier otro host.
+    container: golang:1.25.6-bookworm
+    services:
+      postgres-test:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_DB: app_resto_test
+          POSTGRES_USER: test_admin
+          POSTGRES_PASSWORD: integration_only_password
+        options: >-
+          --health-cmd "pg_isready -U test_admin -d app_resto_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      GOTOOLCHAIN: local
+      RUN_INTEGRATION: '1'
+      TEST_ADMIN_DATABASE_URL: postgres://test_admin:integration_only_password@postgres-test:5432/app_resto_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://app_resto_app:integration_app_password@postgres-test:5432/app_resto_test?sslmode=disable
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: go-${{ hashFiles('backend/go.sum') }}
+          restore-keys: go-
+      - name: Instalar goose
+        run: go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.24.3
+      - name: go vet
+        run: go vet ./...
+      - name: go build
+        run: go build ./cmd/api ./cmd/admin
+      # -p 1: todas las suites comparten la única base postgres-test.
+      - name: go test (unitarias + integración)
+        run: go test -race -count=1 -p 1 ./...
+
+  sqlc:
+    name: Código sqlc al día
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sqlc-dev/setup-sqlc@v4
+        with:
+          sqlc-version: '1.29.0'
+      - name: sqlc diff
+        working-directory: backend
+        run: sqlc diff
+
+  frontend:
+    name: Frontend (tsc, build, Playwright mock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.13.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Typecheck y build
+        run: npm run build
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Playwright (suite con API simulada)
+        run: npx playwright test -c playwright.mock.config.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-mock-results
+          path: frontend/test-results/
+          retention-days: 7
