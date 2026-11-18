@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"regexp"
 	"strings"
@@ -309,12 +310,12 @@ func (o *Operation) ConfirmRound(ctx context.Context, pedido string, version int
 	if e = o.audit(ctx, pedido, "pedido.ronda.confirmar", "pedido", before, after, ""); e != nil {
 		return nil, e
 	}
-	var x struct {
-		ID string `json:"id"`
+	commandID, e := confirmedCommandID(cmd)
+	if e != nil {
+		return nil, e
 	}
-	_ = json.Unmarshal(cmd, &x)
-	if x.ID != "" {
-		if e = o.audit(ctx, x.ID, "comanda.crear", "comanda", nil, cmd, ""); e != nil {
+	if commandID != "" {
+		if e = o.audit(ctx, commandID, "comanda.crear", "comanda", nil, cmd, ""); e != nil {
 			return nil, e
 		}
 	}
@@ -1135,15 +1136,10 @@ func (o *Operation) ProcessPayments(ctx context.Context, pedido, accountID strin
 	if e = o.audit(ctx, pedido, "pedido.pagos.registrar", "pedido", before, after, ""); e != nil {
 		return nil, e
 	}
-	var r struct {
-		Payments json.RawMessage `json:"pagos"`
+	registered, rows, e := registeredPayments(result, len(payments))
+	if e != nil {
+		return nil, e
 	}
-	_ = json.Unmarshal(result, &r)
-	var rows []struct {
-		ID     string `json:"id"`
-		Amount string `json:"importe"`
-	}
-	_ = json.Unmarshal(r.Payments, &rows)
 	for _, p := range rows {
 		snap, _ := json.Marshal(map[string]string{"importe": p.Amount})
 		if e = o.audit(ctx, p.ID, "pago.cobrar", "pago", nil, snap, ""); e != nil {
@@ -1154,7 +1150,50 @@ func (o *Operation) ProcessPayments(ctx context.Context, pedido, accountID strin
 	if e = json.Unmarshal(account, &summary); e != nil {
 		return nil, e
 	}
-	return json.Marshal(map[string]any{"pedido": after, "cuenta": summary, "pagos": r.Payments})
+	return json.Marshal(map[string]any{"pedido": after, "cuenta": summary, "pagos": registered})
+}
+
+// confirmedCommandID reads the kitchen command created by a confirmed round.
+// A null result means the round produced no command; anything unreadable is
+// an error so the round is rolled back instead of losing its audit entry.
+func confirmedCommandID(cmd json.RawMessage) (string, error) {
+	var x struct {
+		ID string `json:"id"`
+	}
+	if e := json.Unmarshal(cmd, &x); e != nil {
+		return "", fmt.Errorf("decode confirmed command: %w", e)
+	}
+	return x.ID, nil
+}
+
+type registeredPayment struct {
+	ID     string `json:"id"`
+	Amount string `json:"importe"`
+}
+
+// registeredPayments reads the payments stored by ProcessPayments. Every
+// requested payment must come back with its id and amount, so each one can be
+// audited; otherwise the operation fails and the transaction is rolled back.
+func registeredPayments(result json.RawMessage, want int) (json.RawMessage, []registeredPayment, error) {
+	var r struct {
+		Payments json.RawMessage `json:"pagos"`
+	}
+	if e := json.Unmarshal(result, &r); e != nil {
+		return nil, nil, fmt.Errorf("decode payment result: %w", e)
+	}
+	var rows []registeredPayment
+	if e := json.Unmarshal(r.Payments, &rows); e != nil {
+		return nil, nil, fmt.Errorf("decode registered payments: %w", e)
+	}
+	if len(rows) != want {
+		return nil, nil, fmt.Errorf("registered %d payments, expected %d", len(rows), want)
+	}
+	for _, p := range rows {
+		if p.ID == "" || p.Amount == "" {
+			return nil, nil, errors.New("registered payment without id or amount")
+		}
+	}
+	return r.Payments, rows, nil
 }
 
 func addMoney(a, b string) string {
