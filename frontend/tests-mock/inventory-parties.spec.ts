@@ -213,7 +213,8 @@ test('fichas y recepción conectan clientes, proveedores y stock sin registrar p
   })
   await mountFeature(page, '/src/features/parties/PartiesPage.tsx', 'PartiesPage', 'partes', 'encargado')
   await page.getByRole('button', { name: 'Marta Ruiz' }).click()
-  await page.getByLabel('Nombre', { exact: true }).last().fill('Marta R.')
+  // Scope to the detail form: `.last()` can bind to the hidden "Agregar cliente" input before the detail loads.
+  await page.locator('form.party-edit').getByLabel('Nombre', { exact: true }).fill('Marta R.')
   await page.getByRole('button', { name: 'Guardar ficha' }).click()
   await expect(page.getByText('Ficha de cliente actualizada.')).toBeVisible()
   expect(await page.getByText('Venta 52')).toBeVisible()

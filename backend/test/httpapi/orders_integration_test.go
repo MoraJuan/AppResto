@@ -937,7 +937,7 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 
 func testCancellationFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, branch, variant string) {
 	t.Helper()
-	tableResult := requestKey(h, c, "POST", branch+"/mesas", map[string]any{"numero": 91, "capacidad": 4}, "cancel-table")
+	tableResult := requestKey(h, c, "POST", branch+"/mesas", map[string]any{"numero": 95, "capacidad": 4}, "cancel-table")
 	status(t, tableResult, 201)
 	table := objectID(t, tableResult)
 	opened := requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "salon", "mesa_id": table}, "cancel-open")
