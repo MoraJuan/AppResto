@@ -573,18 +573,21 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 	}
 	commands := request(h, c, "GET", branch+"/comandas", nil, false)
 	status(t, commands, 200)
-	var cmdRows []struct {
-		ID    string `json:"id"`
-		Items []struct {
-			ID string `json:"id"`
-		} `json:"items"`
-	}
-	if e := json.Unmarshal(commands.body, &cmdRows); e != nil || len(cmdRows) != 2 {
-		t.Fatalf("expected two digital commands: %s err=%v", commands.body, e)
+	// The branch KDS also lists commands from other flows in this test (e.g. the
+	// cancelled attendance); only this order's commands are asserted here.
+	var listed []map[string]json.RawMessage
+	if e := json.Unmarshal(commands.body, &listed); e != nil {
+		t.Fatal(e)
 	}
 	var all []map[string]json.RawMessage
-	if e := json.Unmarshal(commands.body, &all); e != nil {
-		t.Fatal(e)
+	for _, row := range listed {
+		var pedidoID string
+		if e := json.Unmarshal(row["pedido_id"], &pedidoID); e == nil && pedidoID == order.ID {
+			all = append(all, row)
+		}
+	}
+	if len(all) != 2 {
+		t.Fatalf("expected two digital commands: %s", commands.body)
 	}
 	var commandID, itemID string
 	if e := json.Unmarshal(all[0]["id"], &commandID); e != nil {
