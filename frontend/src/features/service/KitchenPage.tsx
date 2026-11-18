@@ -33,7 +33,8 @@ function KitchenWorkspace({ commerce, branchId }: { commerce: CommerceAccess; br
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
   const role = commerce.rol
-  const tickets = (resource.data ?? []).filter(ticket => ticket.items.some(item => item.estado === 'activo' && item.estado_cocina !== 'entregado' && item.estado_cocina !== 'cancelado')).sort((a, b) => a.creada_en.localeCompare(b.creada_en))
+  // The API returns only commands with an item still to prepare or hand off, oldest first.
+  const tickets = resource.data ?? []
   async function transition(ticketId: string, itemId: string, state: 'en_preparacion' | 'listo' | 'entregado', version: number) {
     if (busy) return
     setBusy(itemId); setError(''); setNotice('')
