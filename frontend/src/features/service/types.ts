@@ -83,6 +83,7 @@ export type CashSessionDetail = {
   declarado: string | null
   diferencia: string | null
   medios: Record<string, string>
+  medios_detalle: Array<{ medio_id: string; nombre: string; clase: 'efectivo' | 'otro'; total: string }>
   movimientos: CashMovement[]
   movimientos_total: number
   page: number

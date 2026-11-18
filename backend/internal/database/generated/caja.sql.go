@@ -114,6 +114,25 @@ func (q *Queries) CerrarCaja(ctx context.Context, arg CerrarCajaParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const claseMedioPagoActivo = `-- name: ClaseMedioPagoActivo :one
+SELECT clase FROM medio_pago WHERE comercio_id=$1::uuid AND activo
+ AND ($2::uuid IS NOT NULL AND id=$2::uuid OR $2::uuid IS NULL AND codigo=$3::text)
+`
+
+type ClaseMedioPagoActivoParams struct {
+	ComercioID pgtype.UUID
+	ID         pgtype.UUID
+	Codigo     string
+}
+
+// Class of an active payment medium, by id or (when no id is given) by code.
+func (q *Queries) ClaseMedioPagoActivo(ctx context.Context, arg ClaseMedioPagoActivoParams) (string, error) {
+	row := q.db.QueryRow(ctx, claseMedioPagoActivo, arg.ComercioID, arg.ID, arg.Codigo)
+	var clase string
+	err := row.Scan(&clase)
+	return clase, err
+}
+
 const confirmarCuenta = `-- name: ConfirmarCuenta :one
 WITH p AS (UPDATE pedido SET version=version+1,actualizado_en=now() WHERE comercio_id=$1::uuid AND sucursal_id=$2::uuid AND id=$3::uuid AND estado='abierto' AND version=$4::bigint AND NOT EXISTS(SELECT 1 FROM cuenta_venta c WHERE c.pedido_id=pedido.id) AND NOT EXISTS(SELECT 1 FROM ronda_pedido r WHERE r.pedido_id=pedido.id AND r.estado='borrador') RETURNING id,comercio_id,sucursal_id), nueva AS (
  INSERT INTO cuenta_venta(id,comercio_id,sucursal_id,pedido_id,estado,total,confirmada_en)
@@ -427,6 +446,7 @@ SELECT jsonb_build_object('sesion',jsonb_strip_nulls(jsonb_build_object('id',ss.
  'declarado',ss.efectivo_declarado::text,
  'diferencia',CASE WHEN ss.efectivo_declarado IS NULL THEN NULL ELSE (ss.efectivo_declarado-ss.saldo_inicial-coalesce((SELECT sum(md.importe_firmado) FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id AND md.medio_clase_snapshot='efectivo'),0))::numeric(19,2)::text END,
  'medios',coalesce((SELECT jsonb_object_agg(t.medio,t.total::numeric(19,2)::text) FROM (SELECT md.medio,sum(md.importe_firmado) AS total FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id GROUP BY md.medio) t),'{}'::jsonb),
+ 'medios_detalle',coalesce((SELECT jsonb_agg(jsonb_build_object('medio_id',t.medio_pago_id,'nombre',m.nombre,'clase',m.clase,'total',t.total::numeric(19,2)::text) ORDER BY m.nombre,m.id) FROM (SELECT md.medio_pago_id,sum(md.importe_firmado) AS total FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id GROUP BY md.medio_pago_id) t JOIN medio_pago m ON m.comercio_id=ss.comercio_id AND m.id=t.medio_pago_id),'[]'::jsonb),
  'movimientos_total',(SELECT count(*) FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id),
  'page',$1::int,'page_size',$2::int,
  'movimientos',coalesce((SELECT jsonb_agg(movimiento ORDER BY fecha,id) FROM (SELECT md.id,md.fecha, jsonb_strip_nulls(jsonb_build_object('id',md.id,'pago_id',pa.id,'pedido_id',cv.pedido_id,'origen',md.origen_tipo,'fecha',md.fecha,'medio',md.medio,'medio_id',md.medio_pago_id,'medio_nombre_snapshot',md.medio_nombre_snapshot,'medio_clase_snapshot',md.medio_clase_snapshot,'importe',md.importe_firmado::text,'registrado_por_id',md.registrado_por_id,'tipo',CASE WHEN md.origen_tipo='manual' THEN CASE WHEN md.importe_firmado>0 THEN 'ingreso' ELSE 'egreso' END ELSE pa.tipo END,'tipo_pago',pa.tipo,'motivo',md.motivo,'referencia',coalesce(md.referencia,pa.referencia),'pedido_numero',(SELECT p.numero FROM pedido p WHERE p.comercio_id=cv.comercio_id AND p.sucursal_id=cv.sucursal_id AND p.id=cv.pedido_id))) AS movimiento FROM movimiento_dinero md LEFT JOIN pago pa ON pa.comercio_id=md.comercio_id AND pa.sucursal_id=md.sucursal_id AND pa.id=md.pago_id LEFT JOIN cuenta_venta cv ON cv.comercio_id=pa.comercio_id AND cv.sucursal_id=pa.sucursal_id AND cv.id=pa.cuenta_id WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id ORDER BY md.fecha,md.id LIMIT $2::int OFFSET (($1::int-1)*$2::int)) page_rows),'[]'::jsonb))
