@@ -7,7 +7,6 @@ import (
 	"app-resto/backend/internal/security"
 	"context"
 	"log/slog"
-	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -52,10 +51,7 @@ func (s *platformHTTP) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
+	ip := clientIP(r, s.common.cfg.TrustedProxies)
 	result, err := s.auth.Login(ctx, req.Email, req.Password, ip)
 	if err != nil {
 		s.common.failure(w, err)

@@ -74,3 +74,36 @@ func TestAuthSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	for _, tt := range []struct {
+		name, raw string
+		valid     bool
+		want      []string
+	}{
+		{"empty by default", "", true, nil},
+		{"address and prefix", " 172.30.240.10 , 10.0.0.0/8", true, []string{"172.30.240.10/32", "10.0.0.0/8"}},
+		{"prefix is masked", "10.1.2.3/8", true, []string{"10.0.0.0/8"}},
+		{"IPv6", "::1", true, []string{"::1/128"}},
+		{"hostname", "web", false, nil},
+		{"bad prefix", "10.0.0.0/33", false, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			values := map[string]string{"DATABASE_URL": "postgres://postgres/resto", "TRUSTED_PROXIES": tt.raw}
+			cfg, err := Load(func(key string) string { return values[key] })
+			if (err == nil) != tt.valid {
+				t.Fatalf("valid=%v err=%v", tt.valid, err)
+			}
+			if err != nil {
+				return
+			}
+			var got []string
+			for _, p := range cfg.TrustedProxies {
+				got = append(got, p.String())
+			}
+			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Fatalf("got=%v want=%v", got, tt.want)
+			}
+		})
+	}
+}

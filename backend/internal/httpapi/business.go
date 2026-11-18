@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -144,10 +143,7 @@ func (s *business) login(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, err)
 		return
 	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
+	ip := clientIP(r, s.cfg.TrustedProxies)
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	result, err := s.auth.Login(ctx, req.Email, req.Password, ip)
