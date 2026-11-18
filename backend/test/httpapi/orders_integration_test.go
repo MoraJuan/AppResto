@@ -608,6 +608,15 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 			t.Fatal(e)
 		}
 	}
+	// The kitchen queue drops a command once all its items are handed off.
+	queue := kitchenQueue(t, h, c, branch)
+	var secondCommandID string
+	if e := json.Unmarshal(all[1]["id"], &secondCommandID); e != nil {
+		t.Fatal(e)
+	}
+	if queue[commandID] || !queue[secondCommandID] {
+		t.Fatalf("kitchen queue should list only the pending command: delivered=%v pending=%v", queue[commandID], queue[secondCommandID])
+	}
 	customer := requestKey(h, c, "POST", branch+"/clientes", map[string]any{"nombre": "Flow Customer", "telefono": "2645550199"}, "flow-customer")
 	status(t, customer, 201)
 	customerID := objectID(t, customer)
@@ -1012,9 +1021,30 @@ func testCancellationFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c clie
 		status(t, requestKey(h, c, op.method, path+op.suffix, op.body, fmt.Sprintf("cancel-block-%d", i)), 409)
 	}
 	status(t, requestKey(h, c, "PATCH", branch+"/comandas/"+command+"/items/"+item, map[string]any{"version_esperada": v + 1, "estado_cocina": "en_preparacion"}, "cancel-kitchen"), 409)
+	if kitchenQueue(t, h, c, branch)[command] {
+		t.Fatal("cancelled order still in the kitchen queue")
+	}
 	if scalar(t, ap, "SELECT count(*) FROM pago WHERE cuenta_id=$1::uuid", account.Cuenta.ID) != 0 {
 		t.Fatal("cancelled account accepted payment")
 	}
 	// Opening a new attendance proves the unique occupied-table guard was released.
 	status(t, requestKey(h, c, "POST", branch+"/pedidos", map[string]any{"canal": "salon", "mesa_id": table}, "cancel-reopen"), 201)
+}
+
+// kitchenQueue returns the ids of the commands the branch kitchen screen lists.
+func kitchenQueue(t *testing.T, h http.Handler, c client, branch string) map[string]bool {
+	t.Helper()
+	res := request(h, c, "GET", branch+"/comandas", nil, false)
+	status(t, res, 200)
+	var rows []struct {
+		ID string `json:"id"`
+	}
+	if e := json.Unmarshal(res.body, &rows); e != nil {
+		t.Fatal(e)
+	}
+	ids := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		ids[r.ID] = true
+	}
+	return ids
 }
