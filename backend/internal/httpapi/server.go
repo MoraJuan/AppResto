@@ -1,3 +1,5 @@
+// Crea y ejecuta un servidor HTTP con un manejador dado y escucha en la dirección especificada.
+// El servidor se ejecuta en un contexto que permite su cierre limpio cuando se cancela el contexto. Se registran mensajes de información sobre el estado del servidor y se manejan errores de manera adecuada.
 package httpapi
 
 import (

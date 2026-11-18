@@ -8,6 +8,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdministradorPlataforma struct {
+	ID            pgtype.UUID
+	Nombre        string
+	Email         string
+	PasswordHash  string
+	Estado        string
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type AsignacionItemCuentum struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	ItemPedidoID  pgtype.UUID
+	CuentaID      pgtype.UUID
+	Cantidad      pgtype.Numeric
+	Importe       pgtype.Numeric
+	Version       int64
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type AuditoriaPlataforma struct {
+	ID         pgtype.UUID
+	ActorID    pgtype.UUID
+	ComercioID pgtype.UUID
+	Accion     string
+	Antes      []byte
+	Despues    []byte
+	Motivo     pgtype.Text
+	Fecha      pgtype.Timestamptz
+}
+
 type Auditorium struct {
 	ID         pgtype.UUID
 	ComercioID pgtype.UUID
@@ -22,6 +56,59 @@ type Auditorium struct {
 	Fecha      pgtype.Timestamptz
 }
 
+type Caja struct {
+	ID         pgtype.UUID
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	Nombre     string
+	Activo     bool
+}
+
+type CategoriaProducto struct {
+	ID               pgtype.UUID
+	ComercioID       pgtype.UUID
+	Nombre           string
+	Orden            int32
+	Activo           bool
+	CreadoEn         pgtype.Timestamptz
+	ActualizadoEn    pgtype.Timestamptz
+	CategoriaPadreID pgtype.UUID
+}
+
+type ClaveIdempotencium struct {
+	ComercioID pgtype.UUID
+	ActorID    pgtype.UUID
+	Metodo     string
+	Ruta       string
+	Clave      string
+	Huella     []byte
+	EstadoHttp pgtype.Int4
+	Respuesta  []byte
+	CreadoEn   pgtype.Timestamptz
+}
+
+type Cliente struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	Nombre        string
+	Telefono      pgtype.Text
+	Email         pgtype.Text
+	Notas         pgtype.Text
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type Comanda struct {
+	ID         pgtype.UUID
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	PedidoID   pgtype.UUID
+	RondaID    pgtype.UUID
+	Numero     int64
+	CreadaEn   pgtype.Timestamptz
+}
+
 type Comercio struct {
 	ID            pgtype.UUID
 	Nombre        string
@@ -34,6 +121,215 @@ type Comercio struct {
 	ActualizadoEn pgtype.Timestamptz
 }
 
+type Compra struct {
+	ID                      pgtype.UUID
+	ComercioID              pgtype.UUID
+	SucursalID              pgtype.UUID
+	ProveedorID             pgtype.UUID
+	NumeroDocumento         pgtype.Text
+	ProveedorNombreSnapshot string
+	Estado                  string
+	RecibidoPorID           pgtype.UUID
+	RecibidoEn              pgtype.Timestamptz
+	DiaOperativo            pgtype.Date
+	Total                   pgtype.Numeric
+	Observaciones           pgtype.Text
+}
+
+type CompraLinea struct {
+	ID             pgtype.UUID
+	ComercioID     pgtype.UUID
+	SucursalID     pgtype.UUID
+	CompraID       pgtype.UUID
+	ItemStockID    pgtype.UUID
+	NombreSnapshot string
+	UnidadSnapshot string
+	Cantidad       pgtype.Numeric
+	CostoUnitario  pgtype.Numeric
+	Importe        pgtype.Numeric
+}
+
+type ConsumoStockComboRonda struct {
+	ComercioID  pgtype.UUID
+	SucursalID  pgtype.UUID
+	RondaID     pgtype.UUID
+	Movimientos int32
+	Recetas     []byte
+	CreadoEn    pgtype.Timestamptz
+}
+
+type ConsumoStockRonda struct {
+	ComercioID  pgtype.UUID
+	SucursalID  pgtype.UUID
+	RondaID     pgtype.UUID
+	Movimientos int32
+	Recetas     []byte
+	CreadoEn    pgtype.Timestamptz
+}
+
+type CuentaVentum struct {
+	ID           pgtype.UUID
+	ComercioID   pgtype.UUID
+	SucursalID   pgtype.UUID
+	PedidoID     pgtype.UUID
+	Estado       string
+	Total        pgtype.Numeric
+	Version      int64
+	ConfirmadaEn pgtype.Timestamptz
+	CerradaEn    pgtype.Timestamptz
+	Numero       int32
+	Etiqueta     pgtype.Text
+	ComensalNro  pgtype.Int4
+}
+
+type CursorComercio struct {
+	ComercioID pgtype.UUID
+	Ultimo     int64
+}
+
+type EventoSalida struct {
+	ID               pgtype.UUID
+	ComercioID       pgtype.UUID
+	SucursalID       pgtype.UUID
+	AuditoriaID      pgtype.UUID
+	Tipo             string
+	Entidad          string
+	EntidadID        pgtype.UUID
+	Cursor           pgtype.Int8
+	CreadoEn         pgtype.Timestamptz
+	PublicadoEn      pgtype.Timestamptz
+	Intentos         int32
+	SiguienteIntento pgtype.Timestamptz
+}
+
+type FavoritoProducto struct {
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	MiembroID  pgtype.UUID
+	ProductoID pgtype.UUID
+	CreadoEn   pgtype.Timestamptz
+}
+
+type GrupoModificador struct {
+	ID             pgtype.UUID
+	ComercioID     pgtype.UUID
+	ProductoID     pgtype.UUID
+	Nombre         string
+	Orden          int32
+	MinSelecciones int32
+	MaxSelecciones int32
+	Activo         bool
+	Version        int64
+	CreadoEn       pgtype.Timestamptz
+	ActualizadoEn  pgtype.Timestamptz
+}
+
+type Insumo struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	Nombre        string
+	UnidadBase    string
+	StockMinimo   pgtype.Numeric
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type ItemComboComponenteSnapshot struct {
+	ID             pgtype.UUID
+	ComercioID     pgtype.UUID
+	SucursalID     pgtype.UUID
+	ItemPedidoID   pgtype.UUID
+	VarianteID     pgtype.UUID
+	NombreSnapshot string
+	Cantidad       pgtype.Numeric
+}
+
+type ItemComboRecetaSnapshot struct {
+	ID                 pgtype.UUID
+	ComercioID         pgtype.UUID
+	SucursalID         pgtype.UUID
+	ItemPedidoID       pgtype.UUID
+	VarianteID         pgtype.UUID
+	RecetaVersionID    pgtype.UUID
+	NumeroVersion      int32
+	ComponenteRecetaID pgtype.UUID
+	InsumoID           pgtype.UUID
+	Cantidad           pgtype.Numeric
+}
+
+type ItemModificadorSnapshot struct {
+	ID                  pgtype.UUID
+	ComercioID          pgtype.UUID
+	SucursalID          pgtype.UUID
+	ItemPedidoID        pgtype.UUID
+	OpcionID            pgtype.UUID
+	GrupoNombreSnapshot string
+	NombreSnapshot      string
+	Cantidad            int32
+	Adicional           pgtype.Numeric
+}
+
+type ItemPedido struct {
+	ID                   pgtype.UUID
+	ComercioID           pgtype.UUID
+	SucursalID           pgtype.UUID
+	PedidoID             pgtype.UUID
+	VarianteID           pgtype.UUID
+	DescripcionSnapshot  string
+	Cantidad             pgtype.Numeric
+	PrecioUnitario       pgtype.Numeric
+	Importe              pgtype.Numeric
+	Observaciones        pgtype.Text
+	Estado               string
+	EstadoCocina         string
+	CreadoEn             pgtype.Timestamptz
+	ActualizadoEn        pgtype.Timestamptz
+	RondaID              pgtype.UUID
+	SectorID             pgtype.UUID
+	SectorNombreSnapshot pgtype.Text
+}
+
+type ItemStock struct {
+	ID         pgtype.UUID
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	VarianteID pgtype.UUID
+	InsumoID   pgtype.UUID
+	CreadoEn   pgtype.Timestamptz
+}
+
+type MedioPago struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	Codigo        string
+	Nombre        string
+	Clase         string
+	Integrado     bool
+	Activo        bool
+	Version       int64
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type Mesa struct {
+	ID             pgtype.UUID
+	ComercioID     pgtype.UUID
+	SucursalID     pgtype.UUID
+	Numero         int32
+	Capacidad      int32
+	EstadoServicio string
+	Activo         bool
+	CreadoEn       pgtype.Timestamptz
+	ActualizadoEn  pgtype.Timestamptz
+	SalonID        pgtype.UUID
+	Nombre         pgtype.Text
+	X              int32
+	Y              int32
+	Ancho          int32
+	Alto           int32
+}
+
 type MiembroComercio struct {
 	ID            pgtype.UUID
 	ComercioID    pgtype.UUID
@@ -42,6 +338,259 @@ type MiembroComercio struct {
 	Activo        bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
+}
+
+type MovimientoDinero struct {
+	ID                  pgtype.UUID
+	ComercioID          pgtype.UUID
+	SucursalID          pgtype.UUID
+	SesionCajaID        pgtype.UUID
+	PagoID              pgtype.UUID
+	Medio               string
+	ImporteFirmado      pgtype.Numeric
+	RegistradoPorID     pgtype.UUID
+	Fecha               pgtype.Timestamptz
+	DiaOperativo        pgtype.Date
+	OrigenTipo          string
+	Motivo              pgtype.Text
+	Referencia          pgtype.Text
+	MedioPagoID         pgtype.UUID
+	MedioNombreSnapshot string
+	MedioClaseSnapshot  string
+}
+
+type MovimientoStock struct {
+	ID                   pgtype.UUID
+	ComercioID           pgtype.UUID
+	SucursalID           pgtype.UUID
+	ItemStockID          pgtype.UUID
+	Tipo                 string
+	Cantidad             pgtype.Numeric
+	Motivo               string
+	OrigenID             pgtype.UUID
+	ItemPedidoID         pgtype.UUID
+	ComponenteID         pgtype.UUID
+	MovimientoOriginalID pgtype.UUID
+	RegistradoPorID      pgtype.UUID
+	Fecha                pgtype.Timestamptz
+	DiaOperativo         pgtype.Date
+	CostoUnitario        pgtype.Numeric
+}
+
+type OfertaSucursal struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	VarianteID    pgtype.UUID
+	Precio        pgtype.Numeric
+	Disponible    bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type OpcionModificador struct {
+	ID         pgtype.UUID
+	ComercioID pgtype.UUID
+	ProductoID pgtype.UUID
+	GrupoID    pgtype.UUID
+	Nombre     string
+	Orden      int32
+	Activo     bool
+}
+
+type Pago struct {
+	ID                  pgtype.UUID
+	ComercioID          pgtype.UUID
+	SucursalID          pgtype.UUID
+	CuentaID            pgtype.UUID
+	SesionCajaID        pgtype.UUID
+	RegistradoPorID     pgtype.UUID
+	Tipo                string
+	PagoOriginalID      pgtype.UUID
+	Medio               string
+	Importe             pgtype.Numeric
+	EfectivoRecibido    pgtype.Numeric
+	Vuelto              pgtype.Numeric
+	Referencia          pgtype.Text
+	Motivo              pgtype.Text
+	Fecha               pgtype.Timestamptz
+	DiaOperativo        pgtype.Date
+	MedioPagoID         pgtype.UUID
+	MedioNombreSnapshot string
+	MedioClaseSnapshot  string
+}
+
+type Pedido struct {
+	ID                      pgtype.UUID
+	ComercioID              pgtype.UUID
+	SucursalID              pgtype.UUID
+	MesaID                  pgtype.UUID
+	CreadoPorID             pgtype.UUID
+	Numero                  int64
+	Canal                   string
+	Estado                  string
+	NombreContacto          pgtype.Text
+	TelefonoContacto        pgtype.Text
+	Observaciones           pgtype.Text
+	DiaOperativo            pgtype.Date
+	Version                 int64
+	CreadoEn                pgtype.Timestamptz
+	ActualizadoEn           pgtype.Timestamptz
+	Comensales              int32
+	CamareroID              pgtype.UUID
+	AbiertoEn               pgtype.Timestamptz
+	CerradoEn               pgtype.Timestamptz
+	CuentaSolicitadaEn      pgtype.Timestamptz
+	ClienteID               pgtype.UUID
+	ClienteNombreSnapshot   pgtype.Text
+	ClienteTelefonoSnapshot pgtype.Text
+}
+
+type PrecioOpcionModificadorSucursal struct {
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	ProductoID    pgtype.UUID
+	OpcionID      pgtype.UUID
+	Adicional     pgtype.Numeric
+	Disponible    bool
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type Producto struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	CategoriaID   pgtype.UUID
+	Nombre        string
+	Descripcion   pgtype.Text
+	Tipo          string
+	ImagenRef     pgtype.Text
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type ProductoCombo struct {
+	ComercioID    pgtype.UUID
+	ProductoID    pgtype.UUID
+	Version       int64
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type ProductoComboComponente struct {
+	ComercioID       pgtype.UUID
+	ProductoComboID  pgtype.UUID
+	VarianteID       pgtype.UUID
+	CantidadPorCombo pgtype.Numeric
+}
+
+type ProductoSectorCocina struct {
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	ProductoID    pgtype.UUID
+	SectorID      pgtype.UUID
+	Version       int64
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type PropinaPago struct {
+	ID         pgtype.UUID
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+	PagoID     pgtype.UUID
+	Importe    pgtype.Numeric
+	CreadoEn   pgtype.Timestamptz
+}
+
+type Proveedor struct {
+	ID                   pgtype.UUID
+	ComercioID           pgtype.UUID
+	Nombre               string
+	Telefono             pgtype.Text
+	Email                pgtype.Text
+	IdentificacionFiscal pgtype.Text
+	Notas                pgtype.Text
+	Activo               bool
+	CreadoEn             pgtype.Timestamptz
+	ActualizadoEn        pgtype.Timestamptz
+}
+
+type RecetaComponente struct {
+	ID                pgtype.UUID
+	ComercioID        pgtype.UUID
+	RecetaID          pgtype.UUID
+	InsumoID          pgtype.UUID
+	CantidadPorUnidad pgtype.Numeric
+}
+
+type RecetaVersion struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	VarianteID    pgtype.UUID
+	NumeroVersion int32
+	Activa        bool
+	CreadoPorID   pgtype.UUID
+	CreadoEn      pgtype.Timestamptz
+}
+
+type RondaPedido struct {
+	ID              pgtype.UUID
+	ComercioID      pgtype.UUID
+	SucursalID      pgtype.UUID
+	PedidoID        pgtype.UUID
+	Estado          string
+	Version         int64
+	CreadoPorID     pgtype.UUID
+	ConfirmadoPorID pgtype.UUID
+	CreadoEn        pgtype.Timestamptz
+	ConfirmadoEn    pgtype.Timestamptz
+}
+
+type Salon struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	Nombre        string
+	Orden         int32
+	Activo        bool
+	VersionPlano  int64
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+	Descripcion   pgtype.Text
+}
+
+type SectorCocina struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	SucursalID    pgtype.UUID
+	Nombre        string
+	Activo        bool
+	Version       int64
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type SesionCaja struct {
+	ID                pgtype.UUID
+	ComercioID        pgtype.UUID
+	SucursalID        pgtype.UUID
+	CajaID            pgtype.UUID
+	AbiertaPorID      pgtype.UUID
+	CerradaPorID      pgtype.UUID
+	AbiertaEn         pgtype.Timestamptz
+	CerradaEn         pgtype.Timestamptz
+	SaldoInicial      pgtype.Numeric
+	EfectivoDeclarado pgtype.Numeric
+	DiaOperativo      pgtype.Date
+	Version           int64
+}
+
+type SesionPlataforma struct {
+	ID         pgtype.UUID
+	UsuarioID  pgtype.UUID
+	TokenHash  []byte
+	VenceEn    pgtype.Timestamptz
+	RevocadaEn pgtype.Timestamptz
+	CreadoEn   pgtype.Timestamptz
 }
 
 type SesionUsuario struct {
@@ -55,15 +604,40 @@ type SesionUsuario struct {
 }
 
 type Sucursal struct {
-	ID                pgtype.UUID
-	ComercioID        pgtype.UUID
-	Nombre            string
-	Direccion         pgtype.Text
-	ZonaHoraria       string
-	CorteDiaOperativo pgtype.Time
-	Activo            bool
-	CreadoEn          pgtype.Timestamptz
-	ActualizadoEn     pgtype.Timestamptz
+	ID                  pgtype.UUID
+	ComercioID          pgtype.UUID
+	Nombre              string
+	Direccion           pgtype.Text
+	ZonaHoraria         string
+	CorteDiaOperativo   pgtype.Time
+	Activo              bool
+	CreadoEn            pgtype.Timestamptz
+	ActualizadoEn       pgtype.Timestamptz
+	UltimoNumeroPedido  int64
+	UltimoNumeroComanda int64
+}
+
+type TrasladoConsumo struct {
+	ID              pgtype.UUID
+	ComercioID      pgtype.UUID
+	SucursalID      pgtype.UUID
+	PedidoOrigenID  pgtype.UUID
+	PedidoDestinoID pgtype.UUID
+	CuentaOrigenID  pgtype.UUID
+	CuentaDestinoID pgtype.UUID
+	ActorID         pgtype.UUID
+	Motivo          string
+	CreadoEn        pgtype.Timestamptz
+}
+
+type TrasladoConsumoItem struct {
+	ID           pgtype.UUID
+	ComercioID   pgtype.UUID
+	SucursalID   pgtype.UUID
+	TrasladoID   pgtype.UUID
+	ItemPedidoID pgtype.UUID
+	Cantidad     pgtype.Numeric
+	Importe      pgtype.Numeric
 }
 
 type Usuario struct {
@@ -72,6 +646,19 @@ type Usuario struct {
 	Email         string
 	PasswordHash  string
 	Estado        string
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+type VarianteProducto struct {
+	ID            pgtype.UUID
+	ComercioID    pgtype.UUID
+	ProductoID    pgtype.UUID
+	Nombre        string
+	Sku           pgtype.Text
+	Unidad        string
+	ControlaStock bool
+	Activo        bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
 }

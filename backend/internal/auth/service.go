@@ -105,6 +105,7 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginR
 	if !created {
 		return result, apperror.Unauthenticated()
 	}
+	s.limits.succeeded(ip, email)
 	return LoginResult{User: cred.User, Token: token, Expires: expires}, nil
 }
 

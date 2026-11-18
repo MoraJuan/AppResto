@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -14,6 +15,9 @@ type Config struct {
 	AllowedOrigins []string
 	SecureCookies  bool
 	SessionTTL     time.Duration
+	// TrustedProxies lists the peers whose X-Forwarded-For header is believed
+	// when identifying the client (TRUSTED_PROXIES). Empty by default.
+	TrustedProxies []netip.Prefix
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -60,5 +64,36 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		allowed[i] = origin
 	}
-	return Config{Port: strconv.Itoa(n), DatabaseURL: dsn, AllowedOrigins: allowed, SecureCookies: appEnv == "production", SessionTTL: ttl}, nil
+	proxies, err := trustedProxies(getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
+	return Config{Port: strconv.Itoa(n), DatabaseURL: dsn, AllowedOrigins: allowed, SecureCookies: appEnv == "production", SessionTTL: ttl, TrustedProxies: proxies}, nil
+}
+
+// trustedProxies parses a comma-separated list of IP addresses or CIDR
+// prefixes. Empty means no proxy is trusted.
+func trustedProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if strings.Contains(item, "/") {
+			p, err := netip.ParsePrefix(item)
+			if err != nil {
+				return nil, errors.New("TRUSTED_PROXIES must contain IP addresses or CIDR prefixes")
+			}
+			out = append(out, p.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(item)
+		if err != nil {
+			return nil, errors.New("TRUSTED_PROXIES must contain IP addresses or CIDR prefixes")
+		}
+		addr = addr.Unmap()
+		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return out, nil
 }

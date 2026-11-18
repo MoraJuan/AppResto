@@ -1,10 +1,11 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useSession } from '../auth/SessionProvider'
 import { organizationApi } from './api'
 import { roleLabels, type CommerceAccess, type Commerce } from './types'
 import { useResource } from '../../shared/hooks/useResource'
-import { errorMessage } from '../../shared/api/client'
+import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
@@ -16,6 +17,7 @@ function CommerceWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const { refresh } = useSession()
   const load = useCallback((signal: AbortSignal) => organizationApi.commerce(commerce.id, signal), [commerce.id])
   const resource = useResource(load)
+  useCommerceEvents(commerce.id, undefined, resource.reload)
   const [editing, setEditing] = useState(false)
   const [success, setSuccess] = useState('')
   const saved = () => { setEditing(false); setSuccess('Datos del comercio actualizados.'); resource.reload(); void refresh() }
@@ -31,13 +33,20 @@ function CommerceWorkspace({ commerce }: { commerce: CommerceAccess }) {
 function CommerceForm({ commerce, onClose, onSaved }: { commerce: Commerce; onClose: () => void; onSaved: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pendingMutation = useRef<{ fingerprint: string; key: string; serializedBody: string } | null>(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget)
     setBusy(true); setError('')
     try {
-      await organizationApi.updateCommerce(commerce.id, { nombre: String(data.get('nombre')).trim(), razon_social: String(data.get('razon_social')).trim() || null, cuit: String(data.get('cuit')).trim() || null })
+      const body = { nombre: String(data.get('nombre')).trim(), razon_social: String(data.get('razon_social')).trim() || null, cuit: String(data.get('cuit')).trim() || null }
+      const fingerprint = JSON.stringify([commerce.id, body])
+      if (!pendingMutation.current || pendingMutation.current.fingerprint !== fingerprint) pendingMutation.current = { fingerprint, key: crypto.randomUUID(), serializedBody: JSON.stringify(body) }
+      const pending = pendingMutation.current
+      const [pendingCommerce] = JSON.parse(pending.fingerprint) as [string]
+      await organizationApi.updateCommerce(pendingCommerce, JSON.parse(pending.serializedBody), pending.key, pending.serializedBody)
+      pendingMutation.current = null
       onSaved()
-    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+    } catch (error) { if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingMutation.current = null; setError(errorMessage(error)) } finally { setBusy(false) }
   }
   return <Modal title="Editar datos del comercio" onClose={onClose} busy={busy}><form onSubmit={submit}>{error && <ErrorNotice message={error} />}<fieldset disabled={busy}>
     <label htmlFor="commerce-name">Nombre del comercio</label><input id="commerce-name" name="nombre" defaultValue={commerce.nombre} maxLength={120} required autoFocus />

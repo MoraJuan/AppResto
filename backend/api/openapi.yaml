@@ -1,747 +1,2752 @@
-openapi: "3.0.3"
+openapi: 3.0.3
 info:
-  title: "App Resto"
-  version: "0.3.0"
-  description: "Organización y acceso. Cookie revocable. Escrituras requieren Origin autorizado y, excepto login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy."
+  title: App Resto
+  version: 0.7.0
+  description: Organización, acceso y catálogo por sucursal. Cookie revocable. Escrituras requieren Origin autorizado y, excepto
+    login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy.
 servers:
-  -
-    url: "http://localhost:8080"
+- url: http://localhost:8080
 security:
-  -
-    sessionCookie: []
+- sessionCookie: []
 paths:
-  "/health/live":
+  /health/live:
     get:
       security: []
-      operationId: "getLiveness"
-      summary: "Servidor HTTP activo; no consulta PostgreSQL"
+      operationId: getLiveness
+      summary: Servidor HTTP activo; no consulta PostgreSQL
       responses:
-        "200":
-          $ref: "#/components/responses/Healthy"
-  "/health/ready":
+        '200':
+          $ref: '#/components/responses/Healthy'
+  /health/ready:
     get:
       security: []
-      operationId: "getReadiness"
-      summary: "PostgreSQL disponible; límite de dos segundos"
+      operationId: getReadiness
+      summary: PostgreSQL disponible; límite de dos segundos
       responses:
-        "200":
-          $ref: "#/components/responses/Healthy"
-        "503":
-          description: "PostgreSQL no disponible"
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '503':
+          description: PostgreSQL no disponible
           content:
-            "application/json":
+            application/json:
               schema:
-                type: "object"
+                type: object
                 properties:
                   status:
-                    type: "string"
+                    type: string
                     enum:
-                      - "unavailable"
+                    - unavailable
                 required:
-                  - "status"
-  "/api/v1/auth/login":
+                - status
+  /api/v1/auth/login:
     post:
       security: []
-      operationId: "login"
+      operationId: login
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
+      - $ref: '#/components/parameters/Origin'
       requestBody:
         required: true
         content:
-          "application/json":
+          application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 email:
-                  type: "string"
-                  format: "email"
+                  type: string
+                  format: email
                   maxLength: 254
                 password:
-                  type: "string"
-                  description: "Máximo 256 bytes"
+                  type: string
+                  description: Máximo 256 bytes
               required:
-                - "email"
-                - "password"
+              - email
+              - password
               additionalProperties: false
       responses:
-        "200":
-          description: "Cookie resto_session HttpOnly, SameSite=Lax; Secure en producción. Vence a las 24 horas por defecto."
+        '200':
+          description: Cookie resto_session HttpOnly, SameSite=Lax; Secure en producción. Vence a las 24 horas por defecto.
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/LoginResult"
+                $ref: '#/components/schemas/LoginResult'
           headers:
             Set-Cookie:
               schema:
-                type: "string"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          description: "Cinco intentos por email y veinte por IP en quince minutos"
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Cinco intentos por email y veinte por IP en quince minutos
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: '#/components/schemas/Error'
           headers:
             Retry-After:
               schema:
-                type: "string"
-                example: "900"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/auth/session":
+                type: string
+                example: '900'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/auth/session:
     get:
-      operationId: "getSession"
+      operationId: getSession
       responses:
-        "200":
-          description: "Usuario, comercios activos y CSRF"
+        '200':
+          description: Usuario, comercios activos y CSRF
           content:
-            "application/json":
+            application/json:
               schema:
                 allOf:
-                  -
-                    $ref: "#/components/schemas/LoginResult"
-                  -
-                    type: "object"
-                    properties:
-                      comercios:
-                        type: "array"
-                        items:
-                          $ref: "#/components/schemas/ComercioAcceso"
-                    required:
-                      - "comercios"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/auth/logout":
+                - $ref: '#/components/schemas/LoginResult'
+                - type: object
+                  properties:
+                    comercios:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ComercioAcceso'
+                  required:
+                  - comercios
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/auth/logout:
     post:
-      operationId: "logout"
+      operationId: logout
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
-        -
-          $ref: "#/components/parameters/CSRF"
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
       responses:
-        "204":
-          description: "Sesión revocada y cookie eliminada"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/comercios":
+        '204':
+          description: Sesión revocada y cookie eliminada
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios:
     get:
-      operationId: "listComercios"
-      summary: "Solo comercios activos con pertenencia activa"
+      operationId: listComercios
+      summary: Solo comercios activos con pertenencia activa
       responses:
-        "200":
-          description: "Lista; vacía cuando no tiene acceso a comercios activos"
+        '200':
+          description: Lista; vacía cuando no tiene acceso a comercios activos
           content:
-            "application/json":
+            application/json:
               schema:
-                type: "array"
+                type: array
                 items:
-                  $ref: "#/components/schemas/ComercioAcceso"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/comercios/{comercio_id}":
+                  $ref: '#/components/schemas/ComercioAcceso'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios/{comercio_id}:
     parameters:
-      -
-        $ref: "#/components/parameters/ComercioID"
+    - $ref: '#/components/parameters/ComercioID'
     get:
-      operationId: "getComercio"
+      operationId: getComercio
       responses:
-        "200":
-          description: "Comercio autorizado"
+        '200':
+          description: Comercio autorizado
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Comercio"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/Internal"
+                $ref: '#/components/schemas/Comercio'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
     patch:
-      operationId: "updateComercio"
-      summary: "Solo propietario. Slug, estado y moneda no se modifican por API."
+      operationId: updateComercio
+      summary: Solo propietario. Slug, estado y moneda no se modifican por API.
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
-        -
-          $ref: "#/components/parameters/CSRF"
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
-          "application/json":
+          application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 nombre:
-                  type: "string"
+                  type: string
                   minLength: 1
                   maxLength: 120
                 razon_social:
-                  type: "string"
+                  type: string
                   nullable: true
                   maxLength: 200
                 cuit:
-                  type: "string"
+                  type: string
                   nullable: true
-                  pattern: "^[0-9]{11}$"
+                  pattern: ^[0-9]{11}$
               additionalProperties: false
               minProperties: 1
       responses:
-        "200":
-          description: "Comercio actualizado y auditado"
+        '200':
+          description: Comercio actualizado y auditado
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Comercio"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/comercios/{comercio_id}/sucursales":
+                $ref: '#/components/schemas/Comercio'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios/{comercio_id}/sucursales:
     parameters:
-      -
-        $ref: "#/components/parameters/ComercioID"
+    - $ref: '#/components/parameters/ComercioID'
     get:
-      operationId: "listSucursales"
-      summary: "Empleados ven activas; propietario también ve desactivadas"
+      operationId: listSucursales
+      summary: Empleados ven activas; propietario también ve desactivadas
       responses:
-        "200":
-          description: "Sucursales del comercio"
+        '200':
+          description: Sucursales del comercio
           content:
-            "application/json":
+            application/json:
               schema:
-                type: "array"
+                type: array
                 items:
-                  $ref: "#/components/schemas/Sucursal"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/Internal"
+                  $ref: '#/components/schemas/Sucursal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
     post:
-      operationId: "createSucursal"
-      summary: "Solo propietario"
+      operationId: createSucursal
+      summary: Solo propietario
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
-        -
-          $ref: "#/components/parameters/CSRF"
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
-          "application/json":
+          application/json:
             schema:
-              $ref: "#/components/schemas/CreateSucursal"
+              $ref: '#/components/schemas/CreateSucursal'
       responses:
-        "201":
-          description: "Sucursal activa creada y auditada"
+        '201':
+          description: Sucursal activa creada y auditada
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Sucursal"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}":
+                $ref: '#/components/schemas/Sucursal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}:
     parameters:
-      -
-        $ref: "#/components/parameters/ComercioID"
-      -
-        name: "sucursal_id"
-        in: "path"
-        required: true
-        schema:
-          type: "string"
-          format: "uuid"
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     patch:
-      operationId: "updateSucursal"
-      summary: "Solo propietario; desactivar conserva referencias"
+      operationId: updateSucursal
+      summary: Solo propietario; desactivar conserva referencias
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
-        -
-          $ref: "#/components/parameters/CSRF"
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
-          "application/json":
+          application/json:
             schema:
-              $ref: "#/components/schemas/PatchSucursal"
+              $ref: '#/components/schemas/PatchSucursal'
       responses:
-        "200":
-          description: "Sucursal actualizada y auditada"
+        '200':
+          description: Sucursal actualizada y auditada
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Sucursal"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/comercios/{comercio_id}/miembros":
+                $ref: '#/components/schemas/Sucursal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios/{comercio_id}/miembros:
     parameters:
-      -
-        $ref: "#/components/parameters/ComercioID"
+    - $ref: '#/components/parameters/ComercioID'
     get:
-      operationId: "listMiembros"
-      summary: "Solo propietario; incluye pertenencias desactivadas"
+      operationId: listMiembros
+      summary: Solo propietario; incluye pertenencias desactivadas
       responses:
-        "200":
-          description: "Accesos del comercio"
+        '200':
+          description: Accesos del comercio
           content:
-            "application/json":
+            application/json:
               schema:
-                type: "array"
+                type: array
                 items:
                   allOf:
-                    -
-                      $ref: "#/components/schemas/Miembro"
-                    -
-                      type: "object"
-                      properties:
-                        nombre:
-                          type: "string"
-                        email:
-                          type: "string"
-                          format: "email"
-                      required:
-                        - "nombre"
-                        - "email"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/Internal"
+                  - $ref: '#/components/schemas/Miembro'
+                  - type: object
+                    properties:
+                      nombre:
+                        type: string
+                      email:
+                        type: string
+                        format: email
+                    required:
+                    - nombre
+                    - email
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
     post:
-      operationId: "createMiembro"
-      summary: "Solo propietario; crear usuario o vincular existente"
+      operationId: createMiembro
+      summary: Solo propietario; crear usuario o vincular existente
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
-        -
-          $ref: "#/components/parameters/CSRF"
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
-          "application/json":
+          application/json:
             schema:
-              $ref: "#/components/schemas/CreateMiembro"
+              $ref: '#/components/schemas/CreateMiembro'
       responses:
-        "201":
-          description: "Pertenencia creada y auditada"
+        '201':
+          description: Pertenencia creada y auditada
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Miembro"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "500":
-          $ref: "#/components/responses/Internal"
-  "/api/v1/comercios/{comercio_id}/miembros/{miembro_id}":
+                $ref: '#/components/schemas/Miembro'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios/{comercio_id}/miembros/{miembro_id}:
     parameters:
-      -
-        $ref: "#/components/parameters/ComercioID"
-      -
-        name: "miembro_id"
-        in: "path"
-        required: true
-        schema:
-          type: "string"
-          format: "uuid"
+    - $ref: '#/components/parameters/ComercioID'
+    - name: miembro_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     patch:
-      operationId: "updateMiembro"
-      summary: "Solo propietario; no modifica ni otorga el rol propietario"
+      operationId: updateMiembro
+      summary: Solo propietario; no modifica ni otorga el rol propietario
       parameters:
-        -
-          $ref: "#/components/parameters/Origin"
-        -
-          $ref: "#/components/parameters/CSRF"
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
-          "application/json":
+          application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 rol:
-                  $ref: "#/components/schemas/RolEmpleado"
+                  $ref: '#/components/schemas/RolEmpleado'
                 activo:
-                  type: "boolean"
+                  type: boolean
               additionalProperties: false
               minProperties: 1
       responses:
-        "200":
-          description: "Acceso actualizado y auditado; efecto desde la siguiente solicitud"
+        '200':
+          description: Acceso actualizado y auditado; efecto desde la siguiente solicitud
           content:
-            "application/json":
+            application/json:
               schema:
-                $ref: "#/components/schemas/Miembro"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/Internal"
+                $ref: '#/components/schemas/Miembro'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/plataforma/auth/login:
+    post:
+      operationId: platformLogin
+      summary: Ingreso de administrador de plataforma
+      security: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operacion completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformSession'
+        '429':
+          description: Limite de intentos
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformLogin'
+  /api/v1/plataforma/auth/session:
+    get:
+      operationId: platformSession
+      summary: Sesion de plataforma
+      security:
+      - platformCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operacion completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformSession'
+  /api/v1/plataforma/auth/logout:
+    post:
+      operationId: platformLogout
+      summary: Revocar sesion de plataforma
+      security:
+      - platformCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '204':
+          description: Operacion completada
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+  /api/v1/plataforma/comercios:
+    get:
+      operationId: platformList
+      summary: Listar comercios de plataforma
+      security:
+      - platformCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operacion completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformList'
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 120
+      - in: query
+        name: estado
+        schema:
+          type: string
+          enum:
+          - activo
+          - inactivo
+      - in: query
+        name: pagina
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - in: query
+        name: limite
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+    post:
+      operationId: platformCreate
+      summary: Alta atomica de comercio, sucursal y propietario
+      security:
+      - platformCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operacion completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCreated'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformCreate'
+  /api/v1/plataforma/comercios/{id}:
+    get:
+      operationId: platformDetail
+      summary: Detalle administrativo del comercio
+      security:
+      - platformCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operacion completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformDetail'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/plataforma/comercios/{id}/estado:
+    patch:
+      operationId: platformState
+      summary: Suspender o reactivar con auditoria
+      security:
+      - platformCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operacion completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comercio'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformStateChange'
+  /api/v1/comercios/{comercio_id}/categorias:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    get:
+      operationId: catalogListCategory
+      summary: Consultar catálogo compartido del comercio
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogCategory'
+    post:
+      operationId: catalogCreateCategory
+      summary: Crear y auditar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogCategory'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCategoryCreate'
+  /api/v1/comercios/{comercio_id}/categorias/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: catalogUpdateCategory
+      summary: Editar o desactivar sin borrar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogCategory'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCategoryPatch'
+  /api/v1/comercios/{comercio_id}/productos:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    get:
+      operationId: catalogListProduct
+      summary: Consultar catálogo compartido del comercio
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogProductWithVariants'
+    post:
+      operationId: catalogCreateProduct
+      summary: Crear y auditar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogProduct'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogProductCreate'
+  /api/v1/comercios/{comercio_id}/productos/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: catalogUpdateProduct
+      summary: Editar o desactivar sin borrar; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogProduct'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogProductPatch'
+  /api/v1/comercios/{comercio_id}/productos/{producto_id}/variantes:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: producto_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: catalogCreateVariant
+      summary: Agregar presentación al producto compartido
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '201':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogVariant'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogVariantCreate'
+  /api/v1/comercios/{comercio_id}/variantes/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: catalogUpdateVariant
+      summary: Editar presentación; conservar una activa por producto activo
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogVariant'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogVariantPatch'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/catalogo:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: branchCatalog
+      summary: 'Espacio gastron?mico: sucursal activa y catálogo con ofertas locales'
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchCatalog'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ofertas:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: branchOffers
+      summary: Precios y disponibilidad efectiva de la sucursal activa
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogOfferEffective'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ofertas/{variante_id}:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: variante_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    put:
+      operationId: branchSaveOffer
+      summary: Crear o actualizar oferta local sin duplicarla; propietario o encargado
+      security:
+      - sessionCookie: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogOffer'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogOfferInput'
+  /api/v1/comercios/{comercio_id}/eventos:
+    get:
+      operationId: eventosComercio
+      summary: Consultar invalidaciones publicadas
+      parameters:
+      - $ref: '#/components/parameters/ComercioID'
+      - $ref: '#/components/parameters/EventCursor'
+      - $ref: '#/components/parameters/EventLimit'
+      responses:
+        '200':
+          $ref: '#/components/responses/EventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/eventos:
+    get:
+      operationId: eventosSucursal
+      summary: Consultar invalidaciones publicadas
+      parameters:
+      - $ref: '#/components/parameters/ComercioID'
+      - $ref: '#/components/parameters/SucursalID'
+      - $ref: '#/components/parameters/EventCursor'
+      - $ref: '#/components/parameters/EventLimit'
+      responses:
+        '200':
+          $ref: '#/components/responses/EventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/mesas:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarMesas
+      responses:
+        '200': {description: Lista directa de mesas, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Mesa'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: crearMesa
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MesaInput'}}}}
+      responses:
+        '201': {description: Mesa creada, content: {application/json: {schema: {$ref: '#/components/schemas/Mesa'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/mesas/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/MesaID'}]
+    patch:
+      operationId: actualizarMesa
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MesaPatch'}}}}
+      responses:
+        '200': {description: Mesa actualizada, content: {application/json: {schema: {$ref: '#/components/schemas/Mesa'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarPedidos
+      parameters:
+      - {name: estado, in: query, schema: {type: string, enum: [abierto, cerrado, cancelado]}}
+      - {name: canal, in: query, schema: {type: string, enum: [salon, mostrador, retiro]}}
+      - {name: mesa_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Lista directa de pedidos, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Pedido'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: crearPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PedidoInput'}}}}
+      responses:
+        '201': {description: 'Pedido creado; permite una lista de items vacia', content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    get:
+      operationId: detallePedido
+      responses:
+        '200': {description: Pedido directo, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: actualizarPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PedidoPatch'}}}}
+      responses:
+        '200': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/items:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: agregarItemPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ItemInput'}}}}
+      responses:
+        '201': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/items/{item_id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}, {$ref: '#/components/parameters/ItemID'}]
+    patch:
+      operationId: actualizarItemPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ItemPatch'}}}}
+      responses:
+        '200': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/items/{item_id}/anular:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}, {$ref: '#/components/parameters/ItemID'}]
+    post:
+      operationId: anularItemPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MotivoVersion'}}}}
+      responses:
+        '200': {description: Pedido directo actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/cancelar:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: cancelarPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MotivoVersion'}}}}
+      responses:
+        '200': {description: Pedido cancelado con historial conservado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/salones:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarSalones
+      responses:
+        '200': {description: Salones con plano y estado de mesas, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Salon'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: crearSalon
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SalonInput'}}}}
+      responses:
+        '201': {description: Salon creado, content: {application/json: {schema: {$ref: '#/components/schemas/Salon'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/salones/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/MesaID'}]
+    patch:
+      operationId: actualizarSalon
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SalonPatch'}}}}
+      responses:
+        '200': {description: Salon actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Salon'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/salones/{id}/plano:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/MesaID'}]
+    put:
+      operationId: guardarPlanoSalon
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PlanoSalon'}}}}
+      responses:
+        '200': {description: Plano guardado con version incrementada, content: {application/json: {schema: {$ref: '#/components/schemas/Salon'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/borrador:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    put:
+      operationId: guardarRondaBorrador
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/BorradorPedido'}}}}
+      responses:
+        '200': {description: Pedido actualizado con ronda borrador, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/confirmar:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: confirmarRondaPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/VersionEsperada'}}}}
+      responses:
+        '200': {description: Comanda creada para los items confirmados, content: {application/json: {schema: {type: object}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/solicitar-cuenta:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: solicitarCuentaPedido
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/VersionEsperada'}}}}
+      responses:
+        '200': {description: Pedido marcado para revisar cuenta, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/comandas:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarComandas
+      parameters: [{name: estado_cocina, in: query, schema: {type: string, enum: [pendiente, en_preparacion, listo, entregado, cancelado]}}]
+      responses:
+        '200': {description: Comandas y estados de cocina, content: {application/json: {schema: {type: array, items: {type: object}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/comandas/{id}/items/{item_id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {name: id, in: path, required: true, schema: {type: string, format: uuid}}, {$ref: '#/components/parameters/ItemID'}]
+    patch:
+      operationId: actualizarEstadoCocina
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EstadoCocina'}}}}
+      responses:
+        '200': {description: Estado de cocina actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Pedido'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/actual:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: obtenerCajaActual
+      responses:
+        '200': {description: Sesion abierta o null, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/CajaActual'}], nullable: true}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/comercios/{comercio_id}/medios-pago:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}]
+    get:
+      operationId: listarMediosPago
+      responses:
+        '200': {description: Medios integrados y personalizados del comercio, content: {application/json: {schema: {type: object, required: [items, total, page, page_size], properties: {items: {type: array, items: {type: object, required: [id, nombre, clase, activo, integrado, editable, version], properties: {id: {type: string, format: uuid}, nombre: {type: string}, clase: {type: string, enum: [efectivo, otro]}, activo: {type: boolean}, integrado: {type: boolean}, editable: {type: boolean}, version: {type: integer, format: int64}}}}, total: {type: integer}, page: {type: integer, example: 1}, page_size: {type: integer}}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: crearMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [nombre, clase], properties: {nombre: {type: string, minLength: 1, maxLength: 80}, clase: {type: string, enum: [efectivo, otro]}}}}}}
+      responses: {'201': {description: Medio creado, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+  /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {name: medio_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    put:
+      operationId: actualizarMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [version_esperada], properties: {nombre: {type: string, minLength: 1, maxLength: 80}, activo: {type: boolean}, version_esperada: {type: integer, minimum: 1}}}}}}
+      responses: {'200': {description: Medio actualizado, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+    patch:
+      operationId: parchearMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [version_esperada], properties: {nombre: {type: string, minLength: 1, maxLength: 80}, activo: {type: boolean}, version_esperada: {type: integer, minimum: 1}}}}}}
+      responses: {'200': {description: Medio actualizado, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+    delete:
+      operationId: desactivarMedioPago
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [version_esperada], properties: {version_esperada: {type: integer, minimum: 1}}}}}}
+      responses: {'200': {description: Medio desactivado preservando snapshots históricos, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/movimientos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    post:
+      operationId: registrarMovimientoManualCaja
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [sesion_id, version_esperada, tipo, medio_id, importe, motivo], properties: {sesion_id: {type: string, format: uuid}, version_esperada: {type: integer, minimum: 1}, tipo: {type: string, enum: [ingreso, egreso]}, medio_id: {type: string, format: uuid}, importe: {type: string, pattern: '^\\d+(\\.\\d{1,2})?$'}, motivo: {type: string, minLength: 3, maxLength: 240}, referencia: {type: string, maxLength: 120}}}}}}
+      responses: {'201': {description: Movimiento manual persistido y version de sesión actualizada, content: {application/json: {schema: {type: object}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'} }
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/abrir:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    post:
+      operationId: abrirCaja
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SaldoInicial'}}}}
+      responses:
+        '201': {description: Sesion de caja abierta, content: {application/json: {schema: {$ref: '#/components/schemas/CajaActual'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/cerrar:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    post:
+      operationId: cerrarCaja
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CierreCaja'}}}}
+      responses:
+        '200': {description: Sesion cerrada, content: {application/json: {schema: {$ref: '#/components/schemas/CajaActual'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/cuenta/confirmar:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: confirmarCuenta
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/VersionEsperada'}}}}
+      responses:
+        '200': {description: Pedido y cuenta confirmados, content: {application/json: {schema: {type: object}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pedidos/{id}/pagos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/PedidoID'}]
+    post:
+      operationId: registrarPagos
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PagosPedido'}}}}
+      responses:
+        '200': {description: Cuenta y movimientos de caja actualizados atomically, content: {application/json: {schema: {type: object}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ventas:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryQ'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryChannel'}, {$ref: '#/components/parameters/HistoryMedium'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: listarVentasHistoricas
+      summary: Atenciones abiertas, cerradas y canceladas por sucursal
+      responses: {'200': {description: Página con importes como strings decimales, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/ventas/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}]
+    get:
+      operationId: obtenerVentaHistorica
+      summary: Pedido, cuenta, pagos, comandas y auditoría de la atención
+      responses: {'200': {description: Detalle de venta con UUIDs string y versiones number, content: {application/json: {schema: {$ref: '#/components/schemas/VentaHistorica'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pagos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryQ'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryChannel'}, {$ref: '#/components/parameters/HistoryMedium'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: listarPagosHistoricos
+      summary: Pagos y reembolsos, incluidos los de cajas cerradas
+      responses: {'200': {description: Página con importes como strings decimales, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pagos/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}]
+    get:
+      operationId: obtenerPagoHistorico
+      summary: Pago con responsable y vínculos de pedido y sesión
+      responses: {'200': {description: Detalle; no se inventan referencias ausentes, content: {application/json: {schema: {$ref: '#/components/schemas/PagoHistorico'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/sesiones:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: listarSesionesCaja
+      summary: Sesiones de caja abiertas y cerradas con conciliación
+      responses: {'200': {description: Página, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/sesiones/{id}:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      operationId: obtenerSesionCaja
+      summary: Conciliación, medios y movimientos vinculados a pago y pedido
+      responses: {'200': {description: Detalle con valores monetarios como strings, content: {application/json: {schema: {$ref: '#/components/schemas/SesionCajaHistorica'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
 components:
   securitySchemes:
+    platformCookie:
+      type: apiKey
+      in: cookie
+      name: resto_platform_session
     sessionCookie:
-      type: "apiKey"
-      in: "cookie"
-      name: "resto_session"
+      type: apiKey
+      in: cookie
+      name: resto_session
   parameters:
     ComercioID:
-      name: "comercio_id"
-      in: "path"
+      name: comercio_id
+      in: path
       required: true
       schema:
-        type: "string"
-        format: "uuid"
+        type: string
+        format: uuid
     Origin:
-      name: "Origin"
-      in: "header"
+      name: Origin
+      in: header
       required: true
       schema:
-        type: "string"
-        example: "http://localhost:8080"
-      description: "Origen exacto incluido en ALLOWED_ORIGINS"
+        type: string
+        example: http://localhost:8080
+      description: Origen exacto incluido en ALLOWED_ORIGINS
     CSRF:
-      name: "X-CSRF-Token"
-      in: "header"
+      name: X-CSRF-Token
+      in: header
       required: true
       schema:
-        type: "string"
-      description: "Devuelto por login o GET /api/v1/auth/session"
+        type: string
+      description: Devuelto por login o GET /api/v1/auth/session
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: ASCII visible 1 a 128 bytes; el mismo actor, m?todo, ruta, comercio y JSON recibe la respuesta exitosa
+        original. Otro contenido devuelve 409; los permisos actuales se verifican antes del replay.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^[!-~]+$
+    OrderIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Obligatoria en cada mutación de mesas y pedidos; el permiso vigente se comprueba antes de reproducir una respuesta guardada.
+      schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$'}
+    EventCursor:
+      name: cursor
+      in: query
+      required: false
+      description: Cursor decimal opaco; sin cursor se devuelve el actual y recargar=true.
+      schema:
+        type: string
+        pattern: ^[0-9]+$
+    EventLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 100
+    HistoryID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    HistoryQ:
+      name: q
+      in: query
+      schema: {type: string, maxLength: 120}
+    HistoryState:
+      name: estado
+      in: query
+      schema: {type: string, enum: [abierta, cerrada, cancelada, cobrado, reembolso]}
+    HistoryChannel:
+      name: canal
+      in: query
+      schema: {type: string, enum: [salon, mostrador, retiro]}
+    HistoryMedium:
+      name: medio
+      in: query
+      schema: {type: string, enum: [efectivo, debito, credito, transferencia, billetera]}
+    HistoryFrom:
+      name: desde
+      in: query
+      description: Fecha inclusiva según el calendario local de la sucursal
+      schema: {type: string, format: date}
+    HistoryUntil:
+      name: hasta
+      in: query
+      description: Fecha inclusiva según el calendario local de la sucursal
+      schema: {type: string, format: date}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+    PageSize:
+      name: page_size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    SucursalID:
+      name: sucursal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MesaID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PedidoID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ItemID:
+      name: item_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
   responses:
     Healthy:
-      description: "Servicio disponible"
+      description: Servicio disponible
       content:
-        "application/json":
+        application/json:
           schema:
-            type: "object"
+            type: object
             properties:
               status:
-                type: "string"
+                type: string
                 enum:
-                  - "ok"
+                - ok
             required:
-              - "status"
+            - status
     BadRequest:
-      description: "JSON/campos/UUID inválidos; cuerpo máximo 32 KiB"
+      description: JSON/campos/UUID inválidos; cuerpo máximo 32 KiB
       content:
-        "application/json":
+        application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: "Credenciales incorrectas, usuario inactivo o sesión ausente/vencida/revocada"
+      description: Credenciales incorrectas, usuario inactivo o sesión ausente/vencida/revocada
       content:
-        "application/json":
+        application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: '#/components/schemas/Error'
     Forbidden:
-      description: "Origen/CSRF inválido, rol insuficiente o comercio sin acceso activo"
+      description: Origen/CSRF inválido, rol insuficiente o comercio sin acceso activo
       content:
-        "application/json":
+        application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: '#/components/schemas/Error'
     NotFound:
-      description: "Recurso inexistente o no visible en el comercio autorizado"
+      description: Recurso inexistente o no visible en el comercio autorizado
       content:
-        "application/json":
+        application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: '#/components/schemas/Error'
     Conflict:
-      description: "Pertenencia duplicada o intento de modificar identidad existente"
+      description: Pertenencia duplicada o intento de modificar identidad existente
       content:
-        "application/json":
+        application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: '#/components/schemas/Error'
     Internal:
-      description: "Error interno sin detalles de base ni credenciales"
+      description: Error interno sin detalles de base ni credenciales
       content:
-        "application/json":
+        application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: '#/components/schemas/Error'
+    EventPage:
+      description: 'Sin cursor: lista vac?a y recargar=true; con cursor: invalidaciones autorizadas ordenadas y hay_mas. Los
+        eventos de miembros son visibles solo para propietarios.'
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - eventos
+            - cursor
+            - recargar
+            - hay_mas
+            properties:
+              eventos:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - id
+                  - cursor
+                  - tipo
+                  - entidad
+                  - entidad_id
+                  - sucursal_id
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    cursor:
+                      type: string
+                    tipo:
+                      type: string
+                    entidad:
+                      type: string
+                    entidad_id:
+                      type: string
+                      format: uuid
+                    sucursal_id:
+                      type: string
+                      format: uuid
+                      nullable: true
+              cursor:
+                type: string
+              recargar:
+                type: boolean
+              hay_mas:
+                type: boolean
   schemas:
+    HistoryPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items: {type: array, items: {type: object, additionalProperties: true}}
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
+    VentaHistorica:
+      type: object
+      required: [pedido, cuenta, pagos, comandas, auditoria]
+      properties:
+        pedido: {type: object, additionalProperties: true}
+        cuenta: {type: object, nullable: true, additionalProperties: true}
+        pagos: {type: array, items: {$ref: '#/components/schemas/PagoHistorico'}}
+        comandas: {type: array, items: {type: object, additionalProperties: true}}
+        auditoria: {type: array, items: {type: object, additionalProperties: true}}
+    PagoHistorico:
+      type: object
+      required: [id, pedido_id, cuenta_id, fecha, medio, importe, registrado_por_id, caja_id, sesion_caja_id, caja_nombre, tipo, estado]
+      properties:
+        id: {type: string, format: uuid}
+        pedido_id: {type: string, format: uuid}
+        pedido_numero: {type: integer, format: int64}
+        nombre_contacto: {type: string, nullable: true}
+        cuenta_id: {type: string, format: uuid}
+        fecha: {type: string, format: date-time}
+        medio: {type: string, enum: [efectivo, debito, credito, transferencia, billetera]}
+        importe: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
+        registrado_por_id: {type: string, format: uuid}
+        responsable_nombre: {type: string, nullable: true}
+        caja_id: {type: string, format: uuid}
+        sesion_caja_id: {type: string, format: uuid}
+        caja_nombre: {type: string}
+        tipo: {type: string, enum: [cobro, reembolso]}
+        estado: {type: string, enum: [cobrado, reembolso]}
+        referencia: {type: string}
+    SesionCajaHistorica:
+      type: object
+      required: [sesion, esperado, declarado, diferencia, medios, movimientos, movimientos_total, page, page_size]
+      properties:
+        sesion: {type: object, additionalProperties: true}
+        esperado: {type: string}
+        declarado: {type: string, nullable: true}
+        diferencia: {type: string, nullable: true}
+        medios: {type: object, additionalProperties: {type: string}}
+        movimientos: {type: array, items: {type: object, additionalProperties: true}}
+        movimientos_total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
+    PlatformSession:
+      type: object
+      additionalProperties: false
+      properties:
+        administrador:
+          $ref: '#/components/schemas/Usuario'
+        csrf_token:
+          type: string
+      required:
+      - administrador
+      - csrf_token
+    PlatformCommerce:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        slug:
+          type: string
+        estado:
+          type: string
+          enum:
+          - activo
+          - inactivo
+        moneda:
+          type: string
+          example: ARS
+        creado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - nombre
+      - slug
+      - estado
+      - moneda
+      - creado_en
+    PlatformOwner:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        usuario_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        email:
+          type: string
+          format: email
+        activo:
+          type: boolean
+        estado_usuario:
+          type: string
+          enum:
+          - activo
+          - inactivo
+      required:
+      - id
+      - usuario_id
+      - nombre
+      - email
+      - activo
+      - estado_usuario
+    PlatformDetail:
+      allOf:
+      - $ref: '#/components/schemas/Comercio'
+      - type: object
+        properties:
+          creado_en:
+            type: string
+            format: date-time
+          actualizado_en:
+            type: string
+            format: date-time
+          sucursales:
+            type: array
+            items:
+              $ref: '#/components/schemas/Sucursal'
+          propietarios:
+            type: array
+            items:
+              $ref: '#/components/schemas/PlatformOwner'
+        required:
+        - creado_en
+        - actualizado_en
+        - sucursales
+        - propietarios
+    PlatformList:
+      type: object
+      additionalProperties: false
+      properties:
+        comercios:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformCommerce'
+        total:
+          type: integer
+          minimum: 0
+      required:
+      - comercios
+      - total
+    PlatformCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        comercio:
+          type: string
+          minLength: 1
+          maxLength: 120
+        slug:
+          type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          maxLength: 80
+        sucursal:
+          type: string
+          minLength: 1
+          maxLength: 120
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 12
+          maxLength: 256
+          writeOnly: true
+        moneda:
+          type: string
+          pattern: ^[A-Z]{3}$
+          default: ARS
+        zona_horaria:
+          type: string
+          default: America/Argentina/Buenos_Aires
+        corte:
+          type: string
+          pattern: ^[0-9]{2}:[0-9]{2}$
+          default: 00:00
+        modo:
+          type: string
+          enum:
+          - nuevo
+          - existente
+      required:
+      - comercio
+      - slug
+      - sucursal
+      - email
+      - modo
+      description: Modo nuevo exige nombre y password. Modo existente exige identidad activa y omitir nombre/password; no
+        modifica credenciales.
+    PlatformCreated:
+      type: object
+      additionalProperties: false
+      properties:
+        comercio_id:
+          type: string
+          format: uuid
+        sucursal_id:
+          type: string
+          format: uuid
+        usuario_id:
+          type: string
+          format: uuid
+        miembro_id:
+          type: string
+          format: uuid
+      required:
+      - comercio_id
+      - sucursal_id
+      - usuario_id
+      - miembro_id
+    PlatformStateChange:
+      type: object
+      additionalProperties: false
+      properties:
+        estado:
+          type: string
+          enum:
+          - activo
+          - inactivo
+        estado_esperado:
+          type: string
+          enum:
+          - activo
+          - inactivo
+        motivo:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - estado
+      - estado_esperado
+      - motivo
+    PlatformLogin:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          maxLength: 256
+      required:
+      - email
+      - password
     Error:
-      type: "object"
+      type: object
       properties:
         error:
-          type: "string"
+          type: string
       required:
-        - "error"
+      - error
       additionalProperties: false
     Usuario:
-      type: "object"
+      type: object
       properties:
         id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         nombre:
-          type: "string"
+          type: string
         email:
-          type: "string"
-          format: "email"
+          type: string
+          format: email
         estado:
-          type: "string"
+          type: string
           enum:
-            - "activo"
-            - "inactivo"
+          - activo
+          - inactivo
       required:
-        - "id"
-        - "nombre"
-        - "email"
-        - "estado"
+      - id
+      - nombre
+      - email
+      - estado
     LoginResult:
-      type: "object"
+      type: object
       properties:
         usuario:
-          $ref: "#/components/schemas/Usuario"
+          $ref: '#/components/schemas/Usuario'
         csrf_token:
-          type: "string"
+          type: string
       required:
-        - "usuario"
-        - "csrf_token"
+      - usuario
+      - csrf_token
     Comercio:
-      type: "object"
+      type: object
       properties:
         id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         nombre:
-          type: "string"
+          type: string
         slug:
-          type: "string"
+          type: string
         razon_social:
-          type: "string"
+          type: string
           nullable: true
         cuit:
-          type: "string"
+          type: string
           nullable: true
         moneda:
-          type: "string"
-          example: "ARS"
+          type: string
+          example: ARS
         estado:
-          type: "string"
+          type: string
           enum:
-            - "activo"
-            - "inactivo"
+          - activo
+          - inactivo
         creado_en:
-          type: "string"
-          format: "date-time"
+          type: string
+          format: date-time
         actualizado_en:
-          type: "string"
-          format: "date-time"
+          type: string
+          format: date-time
       required:
-        - "id"
-        - "nombre"
-        - "slug"
-        - "moneda"
-        - "estado"
-        - "creado_en"
-        - "actualizado_en"
+      - id
+      - nombre
+      - slug
+      - moneda
+      - estado
+      - creado_en
+      - actualizado_en
     ComercioAcceso:
       allOf:
-        - $ref: "#/components/schemas/Comercio"
-        - type: "object"
-          properties:
-            rol:
-              type: "string"
-              description: "Rol vigente del usuario autenticado en este comercio"
-              enum: ["propietario", "encargado", "cajero", "mozo", "cocina"]
-          required: ["rol"]
+      - $ref: '#/components/schemas/Comercio'
+      - type: object
+        properties:
+          rol:
+            type: string
+            description: Rol vigente del usuario autenticado en este comercio
+            enum:
+            - propietario
+            - encargado
+            - cajero
+            - mozo
+            - cocina
+        required:
+        - rol
     Sucursal:
-      type: "object"
+      type: object
       properties:
         id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         comercio_id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         nombre:
-          type: "string"
+          type: string
         direccion:
-          type: "string"
+          type: string
           nullable: true
         zona_horaria:
-          type: "string"
+          type: string
         corte_dia_operativo:
-          type: "string"
-          example: "00:00:00"
+          type: string
+          example: 00:00:00
         activo:
-          type: "boolean"
+          type: boolean
         creado_en:
-          type: "string"
-          format: "date-time"
+          type: string
+          format: date-time
         actualizado_en:
-          type: "string"
-          format: "date-time"
+          type: string
+          format: date-time
       required:
-        - "id"
-        - "comercio_id"
-        - "nombre"
-        - "zona_horaria"
-        - "corte_dia_operativo"
-        - "activo"
-        - "creado_en"
-        - "actualizado_en"
+      - id
+      - comercio_id
+      - nombre
+      - zona_horaria
+      - corte_dia_operativo
+      - activo
+      - creado_en
+      - actualizado_en
     RolEmpleado:
-      type: "string"
+      type: string
       enum:
-        - "encargado"
-        - "cajero"
-        - "mozo"
-        - "cocina"
+      - encargado
+      - cajero
+      - mozo
+      - cocina
     Miembro:
-      type: "object"
+      type: object
       properties:
         id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         comercio_id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         usuario_id:
-          type: "string"
-          format: "uuid"
+          type: string
+          format: uuid
         rol:
-          type: "string"
+          type: string
           enum:
-            - "propietario"
-            - "encargado"
-            - "cajero"
-            - "mozo"
-            - "cocina"
+          - propietario
+          - encargado
+          - cajero
+          - mozo
+          - cocina
         activo:
-          type: "boolean"
+          type: boolean
         creado_en:
-          type: "string"
-          format: "date-time"
+          type: string
+          format: date-time
         actualizado_en:
-          type: "string"
-          format: "date-time"
+          type: string
+          format: date-time
       required:
-        - "id"
-        - "comercio_id"
-        - "usuario_id"
-        - "rol"
-        - "activo"
+      - id
+      - comercio_id
+      - usuario_id
+      - rol
+      - activo
     CreateSucursal:
-      type: "object"
+      type: object
       properties:
         nombre:
-          type: "string"
+          type: string
           minLength: 1
           maxLength: 120
         direccion:
-          type: "string"
+          type: string
           nullable: true
           maxLength: 300
         zona_horaria:
-          type: "string"
-          description: "Zona IANA"
-          default: "America/Argentina/Buenos_Aires"
+          type: string
+          description: Zona IANA
+          default: America/Argentina/Buenos_Aires
         corte_dia_operativo:
-          type: "string"
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$"
-          default: "00:00"
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$
+          default: 00:00
       required:
-        - "nombre"
+      - nombre
       additionalProperties: false
     PatchSucursal:
-      type: "object"
+      type: object
       properties:
         nombre:
-          type: "string"
+          type: string
           minLength: 1
           maxLength: 120
         direccion:
-          type: "string"
+          type: string
           nullable: true
           maxLength: 300
         zona_horaria:
-          type: "string"
-          description: "Zona IANA"
-          default: "America/Argentina/Buenos_Aires"
+          type: string
+          description: Zona IANA
+          default: America/Argentina/Buenos_Aires
         corte_dia_operativo:
-          type: "string"
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$"
-          default: "00:00"
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$
+          default: 00:00
         activo:
-          type: "boolean"
+          type: boolean
       additionalProperties: false
       minProperties: 1
     CreateMiembro:
-      type: "object"
+      type: object
       properties:
         email:
-          type: "string"
-          format: "email"
+          type: string
+          format: email
           maxLength: 254
         nombre:
-          type: "string"
+          type: string
           minLength: 1
           maxLength: 120
         password:
-          type: "string"
+          type: string
           minLength: 12
-          description: "Máximo 256 bytes; sin recortar ni transformar"
+          description: Máximo 256 bytes; sin recortar ni transformar
         rol:
-          $ref: "#/components/schemas/RolEmpleado"
+          $ref: '#/components/schemas/RolEmpleado'
       required:
-        - "email"
-        - "rol"
+      - email
+      - rol
       additionalProperties: false
-      description: "Nuevo usuario: requiere nombre y password. Existente: omitir ambos; enviarlos devuelve 409 sin modificar sus datos. No envía invitaciones."
+      description: 'Nuevo usuario: requiere nombre y password. Existente: omitir ambos; enviarlos devuelve 409 sin modificar
+        sus datos. No envía invitaciones.'
+    CatalogCategoryCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        orden:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+        activo:
+          type: boolean
+          default: true
+      required:
+      - nombre
+    CatalogCategoryPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        orden:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+        activo:
+          type: boolean
+          default: true
+    CatalogCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        orden:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+        activo:
+          type: boolean
+          default: true
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - comercio_id
+      - nombre
+      - orden
+      - activo
+      - creado_en
+      - actualizado_en
+    CatalogProductCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        categoria_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 1000
+        tipo:
+          type: string
+          enum:
+          - elaborado
+          - reventa
+        activo:
+          type: boolean
+          default: true
+      required:
+      - categoria_id
+      - nombre
+      - tipo
+    CatalogProductPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        categoria_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 1000
+        tipo:
+          type: string
+          enum:
+          - elaborado
+          - reventa
+        activo:
+          type: boolean
+          default: true
+    CatalogProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        categoria_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        descripcion:
+          type: string
+          nullable: true
+          maxLength: 1000
+        tipo:
+          type: string
+          enum:
+          - elaborado
+          - reventa
+        activo:
+          type: boolean
+          default: true
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - comercio_id
+      - categoria_id
+      - nombre
+      - descripcion
+      - tipo
+      - activo
+      - creado_en
+      - actualizado_en
+    CatalogVariantCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sku:
+          type: string
+          nullable: true
+          maxLength: 80
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 30
+        activo:
+          type: boolean
+          default: true
+      required:
+      - nombre
+      - unidad
+    CatalogVariantPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sku:
+          type: string
+          nullable: true
+          maxLength: 80
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 30
+        activo:
+          type: boolean
+          default: true
+    CatalogVariant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sku:
+          type: string
+          nullable: true
+          maxLength: 80
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 30
+        activo:
+          type: boolean
+          default: true
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+        producto_id:
+          type: string
+          format: uuid
+        controla_stock:
+          type: boolean
+          enum:
+          - false
+      required:
+      - id
+      - comercio_id
+      - nombre
+      - sku
+      - unidad
+      - activo
+      - creado_en
+      - actualizado_en
+      - producto_id
+      - controla_stock
+    CatalogProductWithVariants:
+      allOf:
+      - $ref: '#/components/schemas/CatalogProduct'
+      - type: object
+        properties:
+          variantes:
+            type: array
+            items:
+              $ref: '#/components/schemas/CatalogVariant'
+        required:
+        - variantes
+    CatalogOfferInput:
+      type: object
+      additionalProperties: false
+      properties:
+        precio:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+          description: Decimal exacto positivo; cero no permitido. Hasta 15 dígitos enteros y 4 decimales.
+        disponible:
+          type: boolean
+      required:
+      - precio
+      - disponible
+    CatalogOffer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        comercio_id:
+          type: string
+          format: uuid
+        sucursal_id:
+          type: string
+          format: uuid
+        variante_id:
+          type: string
+          format: uuid
+        precio:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+          description: Decimal exacto positivo; cero no permitido. Hasta 15 dígitos enteros y 4 decimales.
+        disponible:
+          type: boolean
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      required:
+      - id
+      - comercio_id
+      - sucursal_id
+      - variante_id
+      - precio
+      - disponible
+    CatalogOfferEffective:
+      allOf:
+      - $ref: '#/components/schemas/CatalogOffer'
+      - type: object
+        properties:
+          disponibilidad_efectiva:
+            type: boolean
+        required:
+        - disponibilidad_efectiva
+    BranchCatalog:
+      type: object
+      properties:
+        sucursal:
+          $ref: '#/components/schemas/Sucursal'
+        categorias:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCategory'
+        productos:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogProductWithVariants'
+        ofertas:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogOfferEffective'
+      required:
+      - sucursal
+      - categorias
+      - productos
+      - ofertas
+    Salon:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        nombre: {type: string}
+        orden: {type: integer}
+        activo: {type: boolean}
+        version_plano: {type: integer, format: int64}
+        mesas: {type: array, items: {$ref: '#/components/schemas/Mesa'}}
+      required: [id, nombre, orden, activo, version_plano]
+    SalonInput:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre: {type: string, minLength: 1, maxLength: 80}
+        orden: {type: integer, minimum: 0}
+      required: [nombre]
+    SalonPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        nombre: {type: string, minLength: 1, maxLength: 80}
+        orden: {type: integer, minimum: 0}
+        activo: {type: boolean}
+    PlanoSalon:
+      type: object
+      additionalProperties: false
+      properties:
+        version_esperada: {type: integer, format: int64, minimum: 1}
+        mesas:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              x: {type: integer, minimum: 0}
+              y: {type: integer, minimum: 0}
+            required: [id, x, y]
+      required: [version_esperada, mesas]
+    VersionEsperada:
+      type: object
+      additionalProperties: false
+      properties:
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [version_esperada]
+    BorradorPedido:
+      type: object
+      additionalProperties: false
+      properties:
+        version_esperada: {type: integer, format: int64, minimum: 1}
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              variante_id: {type: string, format: uuid}
+              cantidad: {type: string, pattern: '^[0-9]+(\\.[0-9]{1,6})?$'}
+              observaciones: {type: string, nullable: true}
+            required: [variante_id, cantidad]
+      required: [version_esperada, items]
+    EstadoCocina:
+      type: object
+      additionalProperties: false
+      properties:
+        estado_cocina: {type: string, enum: [en_preparacion, listo, entregado]}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [estado_cocina, version_esperada]
+    CajaActual:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        sesion_id: {type: string, format: uuid}
+        caja_id: {type: string, format: uuid}
+        nombre: {type: string}
+        abierta_en: {type: string, format: date-time}
+        saldo_inicial: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
+        efectivo_esperado: {type: string, pattern: '^-?[0-9]+\\.[0-9]{2}$'}
+        version: {type: integer, format: int64}
+    SaldoInicial:
+      type: object
+      additionalProperties: false
+      properties:
+        saldo_inicial: {type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$'}
+      required: [saldo_inicial]
+    CierreCaja:
+      type: object
+      additionalProperties: false
+      properties:
+        efectivo_declarado: {type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$'}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+        sesion_id: {type: string, format: uuid}
+      required: [efectivo_declarado, version_esperada]
+    PagosPedido:
+      type: object
+      additionalProperties: false
+      properties:
+        version_esperada: {type: integer, format: int64, minimum: 1}
+        cerrar: {type: boolean}
+        pagos:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              medio: {type: string, enum: [efectivo, debito, credito, transferencia, otro]}
+              importe: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
+              efectivo_recibido: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
+            required: [medio, importe]
+      required: [version_esperada, pagos, cerrar]
+    Mesa:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        numero: {type: integer, minimum: 1}
+        capacidad: {type: integer, minimum: 1, maximum: 1000}
+        estado_servicio: {type: string, enum: [habilitada, limpieza, fuera_servicio]}
+        activo: {type: boolean}
+        salon_id: {type: string, format: uuid}
+        nombre: {type: string, nullable: true}
+        x: {type: integer}
+        y: {type: integer}
+        pedido_abierto_id: {type: string, format: uuid, nullable: true}
+        ocupada: {type: boolean, description: Calculada a partir de la existencia de un pedido abierto}
+      required: [id, numero, capacidad, estado_servicio, activo, salon_id, nombre, x, y, pedido_abierto_id, ocupada]
+    MesaInput:
+      type: object
+      additionalProperties: false
+      properties:
+        numero: {type: integer, minimum: 1}
+        capacidad: {type: integer, minimum: 1, maximum: 1000}
+        estado_servicio: {type: string, enum: [habilitada, limpieza, fuera_servicio]}
+        activo: {type: boolean}
+        salon_id: {type: string, format: uuid}
+        nombre: {type: string, nullable: true}
+        x: {type: integer, minimum: 0}
+        y: {type: integer, minimum: 0}
+      required: [numero, capacidad]
+    MesaPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        numero: {type: integer, minimum: 1}
+        capacidad: {type: integer, minimum: 1, maximum: 1000}
+        estado_servicio: {type: string, enum: [habilitada, limpieza, fuera_servicio]}
+        activo: {type: boolean}
+        salon_id: {type: string, format: uuid}
+        nombre: {type: string, nullable: true}
+        x: {type: integer, minimum: 0}
+        y: {type: integer, minimum: 0}
+    Pedido:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        numero: {type: integer, format: int64, description: Secuencia técnica continua por sucursal}
+        canal: {type: string, enum: [salon, mostrador, retiro]}
+        estado: {type: string, enum: [abierto, cerrado, cancelado]}
+        mesa_id: {type: string, format: uuid, nullable: true}
+        salon_id: {type: string, format: uuid, nullable: true}
+        comensales: {type: integer, minimum: 1}
+        camarero_id: {type: string, format: uuid, nullable: true}
+        abierto_en: {type: string, format: date-time}
+        cerrado_en: {type: string, format: date-time, nullable: true}
+        cuenta_solicitada_en: {type: string, format: date-time, nullable: true}
+        cuenta_estado: {type: string, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+        total: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
+        nombre_contacto: {type: string, nullable: true}
+        telefono_contacto: {type: string, nullable: true}
+        observaciones: {type: string, nullable: true}
+        items: {type: array, items: {$ref: '#/components/schemas/ItemPedido'}}
+        rondas: {type: array, items: {type: object}}
+      required: [id, numero, canal, estado, mesa_id, version, total, nombre_contacto, telefono_contacto, observaciones, items]
+    ItemPedido:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        variante_id: {type: string, format: uuid}
+        descripcion_snapshot: {type: string}
+        cantidad: {type: string, pattern: '^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$'}
+        precio_unitario: {type: string, description: Precio de oferta congelado con cuatro decimales}
+        importe: {type: string, description: Importe redondeado a dos decimales por mitad hacia arriba}
+        observaciones: {type: string, nullable: true}
+        estado: {type: string, enum: [activo, anulado]}
+        estado_cocina: {type: string, enum: [sin_enviar, pendiente, en_preparacion, listo, entregado, cancelado]}
+      required: [id, variante_id, descripcion_snapshot, cantidad, precio_unitario, importe, observaciones, estado, estado_cocina]
+    PedidoInput:
+      type: object
+      additionalProperties: false
+      properties:
+        canal: {type: string, enum: [salon, mostrador, retiro]}
+        mesa_id: {type: string, format: uuid, nullable: true}
+        comensales: {type: integer, minimum: 1, default: 1}
+        camarero_id: {type: string, format: uuid, nullable: true}
+        nombre_contacto: {type: string, maxLength: 120, nullable: true}
+        telefono_contacto: {type: string, maxLength: 40, nullable: true}
+        observaciones: {type: string, maxLength: 1000, nullable: true}
+      required: [canal]
+    PedidoPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      properties:
+        nombre_contacto: {type: string, maxLength: 120, nullable: true}
+        telefono_contacto: {type: string, maxLength: 40, nullable: true}
+        observaciones: {type: string, maxLength: 1000, nullable: true}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [version_esperada]
+    ItemInput:
+      type: object
+      additionalProperties: false
+      properties:
+        variante_id: {type: string, format: uuid}
+        cantidad: {type: string, pattern: '^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,6})?$'}
+        observaciones: {type: string, maxLength: 500, nullable: true}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [variante_id, cantidad, version_esperada]
+    ItemPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        cantidad: {type: string, pattern: '^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,6})?$'}
+        observaciones: {type: string, maxLength: 500, nullable: true}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [cantidad, version_esperada]
+    MotivoVersion:
+      type: object
+      additionalProperties: false
+      properties:
+        motivo: {type: string, minLength: 1, maxLength: 500}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+      required: [motivo, version_esperada]

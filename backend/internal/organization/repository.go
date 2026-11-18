@@ -100,6 +100,14 @@ type Repository interface {
 	CommerceRepository
 	BranchRepository
 	MemberRepository
+	PaymentMethodRepository
+}
+
+type PaymentMethodRepository interface {
+	PaymentMethods(context.Context, string) ([]byte, error)
+	GetPaymentMethod(context.Context, string, string) ([]byte, error)
+	CreatePaymentMethod(context.Context, string, string, string, string) ([]byte, error)
+	UpdatePaymentMethod(context.Context, string, string, *string, *bool, int64) ([]byte, error)
 }
 type Transactions interface {
 	Within(context.Context, string, string, func(Repository) error) error

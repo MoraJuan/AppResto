@@ -1,3 +1,6 @@
+// Registra y maneja las rutas HTTP para la API de negocio, incluyendo autenticación,
+// gestión de comercios, sucursales y miembros.
+
 package httpapi
 
 import (
@@ -5,15 +8,18 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"app-resto/backend/internal/apperror"
 	"app-resto/backend/internal/auth"
+	"app-resto/backend/internal/catalog"
 	"app-resto/backend/internal/config"
+	"app-resto/backend/internal/inventory"
+	ordersmod "app-resto/backend/internal/orders"
 	"app-resto/backend/internal/organization"
+	"app-resto/backend/internal/parties"
 	"app-resto/backend/internal/security"
 )
 
@@ -22,6 +28,10 @@ const cookieName = "resto_session"
 type business struct {
 	auth         *auth.Service
 	organization *organization.Service
+	orders       *ordersmod.Service
+	catalog      *catalog.Service
+	inventory    *inventory.Service
+	parties      *parties.Service
 	cfg          config.Config
 	log          *slog.Logger
 }
@@ -31,15 +41,44 @@ type scope struct {
 }
 type operation func(context.Context, *organization.Operation, scope, http.ResponseWriter, *http.Request) (any, int, error)
 
-func Business(authentication *auth.Service, org *organization.Service, cfg config.Config, logger *slog.Logger) http.Handler {
+func Business(authentication *auth.Service, org *organization.Service, cfg config.Config, logger *slog.Logger, services ...any) http.Handler {
 	s := &business{auth: authentication, organization: org, cfg: cfg, log: logger}
+	for _, service := range services {
+		switch v := service.(type) {
+		case *catalog.Service:
+			s.catalog = v
+		case *ordersmod.Service:
+			s.orders = v
+		case *inventory.Service:
+			s.inventory = v
+		case *parties.Service:
+			s.parties = v
+		}
+	}
 	mux := http.NewServeMux()
+	if s.catalog != nil {
+		s.catalogRoutes(mux)
+	}
+	if s.orders != nil {
+		s.orderRoutes(mux)
+	}
+	if s.inventory != nil {
+		s.inventoryRoutes(mux)
+	}
+	if s.parties != nil {
+		s.partiesRoutes(mux)
+	}
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/session", s.protected(false, s.sessionInfo))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/comercios", s.protected(false, s.comercios))
 	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}", s.protected(false, s.comercio))
 	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}", s.protected(true, s.patchComercio))
+	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}/medios-pago", s.protected(false, s.listPaymentMethods))
+	mux.HandleFunc("POST /api/v1/comercios/{comercio_id}/medios-pago", s.protected(false, s.createPaymentMethod))
+	mux.HandleFunc("PUT /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}", s.protected(false, s.updatePaymentMethod))
+	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}", s.protected(false, s.updatePaymentMethod))
+	mux.HandleFunc("DELETE /api/v1/comercios/{comercio_id}/medios-pago/{medio_id}", s.protected(false, s.deactivatePaymentMethod))
 	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}/sucursales", s.protected(false, s.sucursales))
 	mux.HandleFunc("POST /api/v1/comercios/{comercio_id}/sucursales", s.protected(true, s.createSucursal))
 	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}", s.protected(true, s.patchSucursal))
@@ -62,7 +101,7 @@ func (s *business) failure(w http.ResponseWriter, err error) {
 		w.Header().Set("Retry-After", "900")
 	}
 	if code == 500 {
-		s.log.Error("access operation failed")
+		s.log.Error("access operation failed", "cause", err)
 	}
 	write(w, code, map[string]string{"error": message})
 }
@@ -104,10 +143,7 @@ func (s *business) login(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, err)
 		return
 	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
+	ip := clientIP(r, s.cfg.TrustedProxies)
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	result, err := s.auth.Login(ctx, req.Email, req.Password, ip)
@@ -163,7 +199,11 @@ func (s *business) protected(owner bool, op operation) http.HandlerFunc {
 		var status int
 		err = s.organization.Within(ctx, sc.user.ID, r.PathValue("comercio_id"), owner, func(org *organization.Operation) error {
 			var err error
-			data, status, err = op(ctx, org, sc, w, r)
+			if r.Method != http.MethodGet {
+				data, status, err = executeIdempotent(ctx, w, r, org, func() (any, int, error) { return op(ctx, org, sc, w, r) })
+			} else {
+				data, status, err = op(ctx, org, sc, w, r)
+			}
 			return err
 		})
 		if err != nil {

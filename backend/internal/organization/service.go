@@ -105,6 +105,67 @@ func (o *Operation) Miembros(ctx context.Context) (json.RawMessage, error) {
 	return raw(data), err
 }
 
+func (o *Operation) PaymentMethods(ctx context.Context) (json.RawMessage, error) {
+	if o.scope.CommerceID == "" {
+		return nil, denied()
+	}
+	data, err := o.repo.PaymentMethods(ctx, o.scope.CommerceID)
+	return raw(data), err
+}
+
+func (o *Operation) CreatePaymentMethod(ctx context.Context, id, name, class string) (json.RawMessage, error) {
+	if err := o.requireFinancialManager(); err != nil {
+		return nil, err
+	}
+	name = strings.TrimSpace(name)
+	if !security.ValidID(id) || len(name) < 1 || len(name) > 80 || class != "efectivo" && class != "otro" {
+		return nil, invalid("Medio de pago inválido")
+	}
+	data, err := o.repo.CreatePaymentMethod(ctx, o.scope.CommerceID, id, name, class)
+	if err != nil {
+		return nil, err
+	}
+	if err := audit(ctx, o.repo, o.scope, "medio_pago.crear", "medio_pago", id, "", nil, data); err != nil {
+		return nil, err
+	}
+	return raw(data), nil
+}
+
+func (o *Operation) UpdatePaymentMethod(ctx context.Context, id string, name *string, active *bool, version int64) (json.RawMessage, error) {
+	if err := o.requireFinancialManager(); err != nil {
+		return nil, err
+	}
+	if !security.ValidID(id) || version < 1 || name == nil && active == nil {
+		return nil, invalid("Medio de pago o versión inválidos")
+	}
+	if name != nil {
+		v := strings.TrimSpace(*name)
+		if len(v) < 1 || len(v) > 80 {
+			return nil, invalid("Nombre de medio inválido")
+		}
+		name = &v
+	}
+	before, err := o.repo.GetPaymentMethod(ctx, o.scope.CommerceID, id)
+	if err != nil {
+		return nil, err
+	}
+	data, err := o.repo.UpdatePaymentMethod(ctx, o.scope.CommerceID, id, name, active, version)
+	if err != nil {
+		return nil, err
+	}
+	if err := audit(ctx, o.repo, o.scope, "medio_pago.actualizar", "medio_pago", id, "", before, data); err != nil {
+		return nil, err
+	}
+	return raw(data), nil
+}
+
+func (o *Operation) requireFinancialManager() error {
+	if o.scope.CommerceID == "" || o.scope.Actor.Rol != "propietario" && o.scope.Actor.Rol != "encargado" {
+		return denied()
+	}
+	return nil
+}
+
 func (o *Operation) requireOwner() error {
 	if o.scope.CommerceID == "" || o.scope.Actor.Rol != "propietario" {
 		return denied()

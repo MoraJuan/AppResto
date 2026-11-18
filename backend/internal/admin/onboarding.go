@@ -1,10 +1,9 @@
 package admin
 
 import (
+	"app-resto/backend/internal/organization"
 	"context"
 	"errors"
-	"regexp"
-	"strings"
 
 	db "app-resto/backend/internal/database/generated"
 	"app-resto/backend/internal/security"
@@ -14,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Input struct{ Comercio, Slug, Sucursal, Nombre, Email, Moneda, ZonaHoraria, Corte string }
+type Input = organization.OnboardingInput
 type Result struct {
 	ComercioID string `json:"comercio_id"`
 	SucursalID string `json:"sucursal_id"`
@@ -25,26 +24,12 @@ type PasswordReader func() (string, error)
 
 func Alta(ctx context.Context, pool *pgxpool.Pool, in Input, password PasswordReader) (Result, error) {
 	var result Result
-	in.Comercio = strings.TrimSpace(in.Comercio)
-	in.Sucursal = strings.TrimSpace(in.Sucursal)
-	in.Nombre = strings.TrimSpace(in.Nombre)
-	email, err := security.Email(in.Email)
+	in, err := organization.NormalizeOnboarding(in)
 	if err != nil {
-		return result, errors.New("email inválido")
+		return result, err
 	}
-	if in.Moneda == "" {
-		in.Moneda = "ARS"
-	}
-	if in.ZonaHoraria == "" {
-		in.ZonaHoraria = "America/Argentina/Buenos_Aires"
-	}
-	if in.Corte == "" {
-		in.Corte = "00:00"
-	}
-	clock, err := security.Clock(in.Corte)
-	if err != nil || !security.Name(in.Comercio) || !security.Name(in.Sucursal) || !security.Zone(in.ZonaHoraria) || len(in.Slug) > 80 || !regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`).MatchString(in.Slug) || !regexp.MustCompile(`^[A-Z]{3}$`).MatchString(in.Moneda) {
-		return result, errors.New("datos de alta inválidos")
-	}
+	email := in.Email
+	clock, _ := security.Clock(in.Corte)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return result, err

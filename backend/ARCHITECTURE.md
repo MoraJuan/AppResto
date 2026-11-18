@@ -10,6 +10,8 @@ El backend es un monolito modular: un proceso Go, una base PostgreSQL y módulos
 | `organization` | Comercios, sucursales, miembros, autorización del propietario y auditoría de cambios |
 | `auth/postgres` | Adaptador de persistencia de autenticación |
 | `organization/postgres` | Adaptador de organización ligado a una transacción |
+| `orders` | Mesas, pedidos, snapshots de oferta, versiones y anulaciones |
+| `orders/postgres` | Persistencia sqlc de mesas y pedidos en la transacción RLS |
 | `httpapi` | Rutas, DTO, JSON, cookies, Origin, CSRF, respuestas y health checks |
 | `bootstrap` | Construcción y conexión de servicios, adaptadores y handlers |
 | `database` | Pool, verificación del rol, transacciones RLS y conversión de errores PostgreSQL |
@@ -47,6 +49,7 @@ Autenticación conserva las funciones globales SECURITY DEFINER existentes. El a
 ## Incorporar una funcionalidad
 
 - Crear un módulo cuando exista funcionalidad implementable; definir sus entradas, reglas y las interfaces de persistencia que consume.
+- Mesas y pedidos usan una única transacción por solicitud; las escrituras incluyen idempotencia, auditoría y outbox. El contador técnico de pedidos se actualiza en la fila de sucursal bajo bloqueo transaccional.
 - Implementar el adaptador PostgreSQL dentro del módulo. Usar sqlc desde el adaptador; agregar consultas y migraciones solamente si la funcionalidad las necesita.
 - Incorporar DTO y handlers en HTTP, manteniendo autorización y contexto RLS en cada operación de comercio. Conectar dependencias explícitamente en `bootstrap`.
 - Probar reglas con dobles de repositorio y probar aislamiento, permisos y atomicidad con la base `postgres-test/app_resto_test`.
@@ -55,4 +58,28 @@ No crear módulos vacíos, repositorios genéricos ni una carpeta de utilidades 
 
 ## Verificación
 
-Desde la raíz, usar los comandos Docker del README para `go test -race`, `go vet` e integración. La suite HTTP está en `internal/httpapi/integration_test.go`; exige la base aislada de pruebas antes de resetear migraciones. No ejecutar dos suites de integración sobre esa base al mismo tiempo.
+Desde la raíz, usar los comandos Docker del README para `go test -race`, `go vet` e integración. Las suites HTTP están en `test/httpapi/`; exigen la base aislada de pruebas antes de resetear migraciones. No ejecutar dos suites de integración sobre esa base al mismo tiempo.
+
+## Catálogo y sucursal operativa
+
+`internal/catalog` contiene casos de uso y contratos de persistencia sin dependencias de HTTP ni pgx. `catalog/postgres` adapta consultas sqlc y reutiliza las capacidades de autorización y auditoría de organización en la misma transacción. `bootstrap` conecta el servicio al router de negocio. El contrato OpenAPI incorpora catálogo y ofertas, además de un snapshot del catálogo de una sucursal activa.
+
+La migración `00004_catalogo.sql` agrega cuatro tablas, FK compuestas, RLS y permisos de actualización limitados a campos editables. Una política adicional permite al encargado insertar únicamente auditorías del catálogo, sin ampliar sus permisos de organización. El bloqueo asesor por comercio serializa las escrituras del catálogo; una restricción diferida comprueba que cada producto activo conserve al menos una variante activa al confirmar la transacción. El alta de producto, primera variante y ambas auditorías es atómica.
+
+La base es compartida. Categorías, productos y variantes son del comercio; las ofertas son de la sucursal. Los endpoints locales comprueban sucursal activa y pertenencia. Precios `numeric(19,4)` se envían como texto, nunca como `float`. `controla_stock` permanece en false hasta implementar stock; no se exponen imágenes ni operaciones gastronómicas futuras.
+
+## Plataforma SaaS
+
+`internal/platform` contiene casos de uso independientes de HTTP y pgx; consume las interfaces Repository y Passwords declaradas junto al servicio. `platform/postgres` implementa persistencia y autenticación mediante sqlc. `httpapi` autoriza la sesión de plataforma antes de decodificar cuerpos; `bootstrap` compone ambos espacios con el mismo limitador de hashing.
+
+Se reutiliza `auth.Service` con un repositorio de identidades/sesiones separado. Las cookies y los tokens CSRF tienen espacios independientes. No se agregan roles a `miembro_comercio` ni permisos globales a propietarios. La identidad del caso de uso de plataforma lleva el hash del token de sesión; la persistencia vuelve a validar y bloquear la sesión y el administrador dentro de la operación atómica.
+
+Las funciones SQL de plataforma son una frontera privilegiada acotada. Tienen `search_path` fijo, no son ejecutables por PUBLIC y no conceden acceso directo a sus tablas al rol de la API. El alta y el cambio de estado se realizan con auditoría en la misma transacción PostgreSQL. El cambio de estado bloquea el comercio y compara el estado esperado; las altas comparten el bloqueo por email de los flujos existentes. Los servicios validan las entradas y entregan solo el hash de contraseña a persistencia.
+
+Las validaciones comunes del alta se encuentran en `organization.NormalizeOnboarding`, sin dependencias de persistencia. El alta CLI conserva sus tres registros de auditoría del comercio; el alta web de plataforma registra una operación agregada con autor de plataforma en `auditoria_plataforma`.
+
+## S01: idempotencia y eventos
+
+Las mutaciones de organización y catálogo aceptan `Idempotency-Key` opcional de 1 a 128 bytes ASCII visibles. La reserva, la mutación, la auditoría, el evento y la respuesta exitosa comparten transacción; el replay comprueba nuevamente la autorización y compara SHA-256 del objeto JSON normalizado. La clave se limita a comercio, actor, método y ruta; otro contenido devuelve 409.
+
+La auditoría crea invalidaciones mínimas en `evento_salida`. El worker de la API llama cada segundo a `publicar_eventos(100)` con el rol de aplicación; PostgreSQL usa `SKIP LOCKED`, reintentos con backoff y bloqueos de cursor por comercio hasta commit. Los endpoints de eventos autorizan comercio y sucursal activa; sin cursor entregan el cursor actual con `recargar: true`, y con cursor hasta 100 eventos y `hay_mas`. Los eventos de miembros se filtran para usuarios que no son propietarios y los de sucursal incluyen los compartidos.

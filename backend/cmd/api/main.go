@@ -5,6 +5,7 @@ import (
 	"app-resto/backend/internal/config"
 	"app-resto/backend/internal/database"
 	"app-resto/backend/internal/httpapi"
+	"app-resto/backend/internal/outbox"
 	"context"
 	"log/slog"
 	"net/http"
@@ -54,6 +55,10 @@ func run() int {
 		logger.Error("access initialization failed")
 		return 1
 	}
+	workerCtx, cancelWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); outbox.Run(workerCtx, pool, logger) }()
+	defer func() { cancelWorker(); <-workerDone }()
 	if err := httpapi.Run(ctx, httpapi.Server(":"+cfg.Port, httpapi.Handler(pool, business)), logger); err != nil {
 		logger.Error("server failed", "reason", err.Error())
 		return 1

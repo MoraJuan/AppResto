@@ -24,6 +24,8 @@ services:
       APP_ENV: ${APP_ENV:-development}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173,http://127.0.0.1:5173}
       SESSION_TTL: ${SESSION_TTL:-24h}
+      # Only the nginx of the `web` service may set X-Forwarded-For.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.240.10}
     ports:
       - '127.0.0.1:${HTTP_PORT:-8080}:${HTTP_PORT:-8080}'
     depends_on:
@@ -42,6 +44,10 @@ services:
       context: ./frontend
     environment:
       API_UPSTREAM: api:${HTTP_PORT:-8080}
+    networks:
+      default:
+        # Fixed so the API can trust it as proxy (TRUSTED_PROXIES).
+        ipv4_address: 172.30.240.10
     ports:
       - '127.0.0.1:5173:8080'
     depends_on:
@@ -87,6 +93,11 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.240.0/24
 volumes:
   postgres_data:
   go_modules:

@@ -1,6 +1,6 @@
 # App Resto
 
-Backend Go y frontend web de organización y acceso, basados en [Docs/Base.md](Docs/Base.md). El catálogo y la operación gastronómica se implementarán después. Ver [frontend: funciones e inicio](frontend/README.md).
+Backend Go y frontend web de organización, acceso y catálogo gastronómico por sucursal, basados en [Docs/Base.md](Docs/Base.md). Ver [frontend: funciones e inicio](frontend/README.md).
 
 ## Preparar el entorno en PowerShell
 
@@ -70,7 +70,15 @@ Después de aplicar las migraciones y crear un propietario, iniciar la interfaz 
 docker compose --profile web up --build -d --wait api web
 ```
 
-Abrir **http://localhost:5173**. Incluye ingreso, selección de comercio, datos generales, sucursales y empleados. Los propietarios administran; los empleados consultan. El alta inicial sigue siendo administrativa. No se agregan datos de ejemplo. Ver [desarrollo, estructura y pruebas del frontend](frontend/README.md).
+Abrir **http://localhost:5173**. Incluye ingreso, selección de comercio, datos generales, sucursales y empleados. Desde una sucursal activa, **Entrar a la sucursal** abre el software gastronómico con su catálogo. Los propietarios administran organización y accesos; propietarios y encargados administran el catálogo, mientras los demás roles lo consultan. El alta inicial sigue siendo administrativa. No se agregan datos de ejemplo. Ver [desarrollo, estructura y pruebas del frontend](frontend/README.md).
+
+### Catálogo de cada sucursal
+
+La ruta `/comercios/:commerceId/sucursales/:branchId` muestra el comercio, la sucursal y el usuario actuales. Permite administrar categorías, productos elaborados o de reventa, presentaciones, precios y disponibilidad. Cada producto se crea junto con una presentación Estándar. Los formularios advierten qué cambios afectan a todas las sucursales.
+
+PostgreSQL es compartido: categorías, productos y variantes pertenecen al comercio; precios y disponibilidad pertenecen a cada sucursal. Crear una sucursal no copia ofertas. Una presentación sin oferta figura como **Sin configurar**. El precio debe ser positivo, admite cuatro decimales y se transmite como texto. La disponibilidad efectiva también requiere categoría, producto, presentación y sucursal activos. No se permite dejar un producto activo sin presentaciones activas.
+
+Aplicar la migración `00004_catalogo.sql` con `docker compose run --rm --no-deps tools goose up` antes de actualizar API y web. Las escrituras conservan auditoría y aislamiento por comercio. Mesas y pedidos se incorporan en S02 mediante la migración 00006; cocina, stock, caja, cobros y reportes siguen pendientes.
 
 ## Pruebas
 
@@ -105,3 +113,43 @@ docker compose down
 No hay registro público, recuperación de contraseña, invitaciones por correo, transferencia de propiedad ni tokens móviles. La limitación de login cuenta todos los intentos: cinco por email normalizado y veinte por IP en quince minutos. Es memoria local de esta instancia, se reinicia con el proceso y no utiliza cabeceras de proxy como IP confiable.
 
 [Detalles del backend](backend/README.md) · [Arquitectura modular](backend/ARCHITECTURE.md) · [Evidencia de verificación](backend/VERIFICACION.md)
+
+
+## Cuentas de prueba
+
+Estas cuentas son fixtures sintéticos de la suite Playwright. Solo se crean en la base temporal `app_resto_test` durante las pruebas; la suite los limpia al terminar. No son cuentas de la instalación local ni de producción.
+
+| Correo | Contraseña de prueba | Rol | Comercio de prueba |
+|---|---|---|---|
+| `owner-web@example.test` | `web-test-password-12345` | Propietario | Resto Web Uno y Resto Web Dos |
+| `employee-web@example.test` | `web-test-password-12345` | Mozo | Resto Web Uno |
+| `other-web@example.test` | `web-test-password-12345` | Propietario | Resto Ajeno |
+
+La aplicación no puede mostrar ni recuperar contraseñas de cuentas reales: conserva contraseñas con hash. En desarrollo no se crean usuarios por defecto; para obtener acceso, seguí [Crear un comercio y su propietario](#crear-un-comercio-y-su-propietario). Para empleados, el propietario crea el acceso desde la sección Empleados y define su rol y contraseña inicial.
+## Administración del SaaS
+
+El dueño de la plataforma ingresa en **http://localhost:5173/plataforma** con una cuenta independiente de los propietarios y empleados. Permite alta de comercios, vinculación de propietarios y suspensión/reactivación con motivo.
+
+Aplicar las migraciones y crear el administrador inicial desde las herramientas administrativas:
+
+```powershell
+docker compose run --rm --no-deps tools goose up
+docker compose run --rm tools go run ./cmd/admin crear-plataforma --nombre "Administrador de plataforma" --email tu-correo@ejemplo.com
+docker compose --profile web up --build -d --wait api web
+```
+
+El comando solicita una contraseña de al menos 12 caracteres por entrada estándar, sin eco cuando tiene terminal. Rechaza correos existentes; no cambia contraseñas ni habilita cuentas automáticamente. No hay credenciales predeterminadas. Los administradores se provisionan con este comando, fuera de la API pública.
+
+Las credenciales de `ADMIN_DATABASE_URL` siguen exclusivamente en las herramientas; la API usa `app_resto_app` sin privilegios administrativos. La suspensión de un comercio conserva sus datos y no bloquea los otros comercios de sus miembros.
+
+## Sprint 2: mesas y pedidos
+
+La sucursal incluye Mesas y Pedidos para salón, mostrador y retiro, con rondas, cantidades fraccionarias, precios históricos, control de versiones, idempotencia y auditoría. Propietario y encargado administran mesas y autorizan anulaciones/cancelaciones con motivo; mozo y cajero cargan y editan consumos. Cocina consulta.
+
+La migración 00006 incorpora el modelo inicial de pedidos. La migración 00007 agrega las rondas, cocina y cierre comercial con cobros descritos en el flujo siguiente. Las pruebas usan una base aislada; no aplican migraciones a desarrollo.
+
+## Flujo operativo de salones y mesas
+
+Desde la sucursal: Salones y Mesas configura salones, mesas y posiciones persistentes; Mesas muestra el plano y abre un panel lateral con comensales, contacto y camarero opcional. El catalogo permite armar un borrador guardado en servidor; confirmar crea una ronda/comanda independiente. Cocina registra preparacion y entrega. Caja abre la sesion y Cobros confirma la cuenta y registra pagos parciales o combinados. Con saldo cero se cierra la atencion y se libera la mesa.
+
+La migracion aditiva 00007 conserva las mesas existentes en el salon Principal y los consumos anteriores como rondas heredadas sin enviarlos a cocina. Requiere aplicarla antes de reconstruir API/web. Ver Docs/Flujo_Mesas_Pedidos.md. Impresoras, pasarelas, descuentos avanzados, stock, gastos y reportes no se incorporan en este flujo. Los medios electronicos se registran manualmente tras comprobar recepcion.

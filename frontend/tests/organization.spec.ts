@@ -131,6 +131,7 @@ test('empleado en móvil: consulta, permisos y navegación directa', async ({ pa
   const { a, other } = fixtures()
   await page.goto(`/comercios/${a.comercio_id}/empleados`)
   await expect(page).toHaveURL(new RegExp('/sucursales$'))
+  await page.getByRole('button', { name: 'Men\u00fa', exact: true }).click()
   await page.getByRole('link', { name: 'Datos del comercio' }).click()
   await expect(page.getByRole('heading', { name: 'Datos del comercio' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Editar datos', exact: true })).toHaveCount(0)
@@ -170,7 +171,7 @@ test('cambiar de comercio no muestra una respuesta anterior demorada', async ({ 
   })
   await page.getByRole('link').filter({ hasText: 'resto-web-uno' }).click()
   await requested
-  await page.getByRole('link', { name: 'Mis comercios', exact: true }).click()
+  await page.locator('.sidebar').getByRole('link', { name: 'Mis comercios', exact: true }).click()
   await openTrade(page, 'resto-web-dos')
   await finished
   await expect(page).toHaveURL(new RegExp(`${b.comercio_id}/sucursales$`))

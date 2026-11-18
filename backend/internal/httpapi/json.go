@@ -16,29 +16,27 @@ func invalid(message string) error { return apperror.New(apperror.Invalid, messa
 func denied() error                { return apperror.Forbidden() }
 func unauthorized() error          { return apperror.Unauthenticated() }
 func decode(w http.ResponseWriter, r *http.Request, target any) error {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		return invalid("Se requiere Content-Type application/json")
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
-	payload, err := io.ReadAll(r.Body)
+	payload, fields, err := readJSONObject(w, r)
 	if err != nil {
-		return invalid("JSON inválido o cuerpo demasiado grande")
+		return err
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &fields); err != nil || fields == nil {
-		return invalid("Se requiere un objeto JSON")
-	}
+	r.Body = io.NopCloser(bytes.NewReader(payload))
 	allowed := make(map[string]bool)
+	nullable := map[string]bool{"direccion": true, "razon_social": true, "cuit": true, "mesa_id": true, "camarero_id": true, "nombre_contacto": true, "telefono_contacto": true, "observaciones": true}
 	typ := reflect.TypeOf(target).Elem()
 	for i := 0; i < typ.NumField(); i++ {
-		allowed[strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]] = true
+		field := typ.Field(i)
+		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		allowed[name] = true
+		if field.Type.Kind() == reflect.Pointer {
+			nullable[name] = true
+		}
 	}
 	for name, value := range fields {
 		if !allowed[name] {
 			return invalid("Campos no permitidos")
 		}
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) && name != "direccion" && name != "razon_social" && name != "cuit" {
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) && !nullable[name] {
 			return invalid("El campo no admite null")
 		}
 	}
@@ -50,6 +48,7 @@ func decode(w http.ResponseWriter, r *http.Request, target any) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return invalid("Se requiere un único objeto JSON")
 	}
+	r.Body = io.NopCloser(bytes.NewReader(payload))
 	return nil
 }
 func write(w http.ResponseWriter, status int, data any) {
@@ -60,4 +59,21 @@ func write(w http.ResponseWriter, status int, data any) {
 	if status != 204 {
 		_ = json.NewEncoder(w).Encode(data)
 	}
+}
+
+func readJSONObject(w http.ResponseWriter, r *http.Request) ([]byte, map[string]json.RawMessage, error) {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" {
+		return nil, nil, invalid("Se requiere Content-Type application/json")
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
+	payload, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, nil, invalid("JSON inválido o cuerpo demasiado grande")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil || fields == nil {
+		return nil, nil, invalid("Se requiere un objeto JSON")
+	}
+	return payload, fields, nil
 }

@@ -18,7 +18,7 @@ import (
 func main() { os.Exit(run()) }
 func run() int {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Uso: admin provision-db | alta [opciones]")
+		fmt.Fprintln(os.Stderr, "Uso: admin provision-db | alta | crear-plataforma [opciones]")
 		return 1
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -41,6 +41,22 @@ func run() int {
 			return 1
 		}
 		fmt.Println("Rol app_resto_app configurado")
+		return 0
+	case "crear-plataforma":
+		flags := flag.NewFlagSet("crear-plataforma", flag.ContinueOnError)
+		name := flags.String("nombre", "", "Nombre del administrador")
+		email := flags.String("email", "", "Correo del administrador")
+		if err := flags.Parse(os.Args[2:]); err != nil || flags.NArg() != 0 {
+			return 1
+		}
+		id, err := admin.CreatePlatform(ctx, pool, *name, *email, readPassword)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Alta de plataforma rechazada; verificar datos y correo unico")
+			return 1
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]string{"administrador_id": id}); err != nil {
+			return 1
+		}
 		return 0
 	case "alta":
 		flags := flag.NewFlagSet("alta", flag.ContinueOnError)
@@ -72,7 +88,7 @@ func run() int {
 }
 func readPassword() (string, error) {
 	if term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Fprint(os.Stderr, "Contraseña del nuevo propietario: ")
+		fmt.Fprint(os.Stderr, "Contraseña de la nueva cuenta: ")
 		b, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Fprintln(os.Stderr)
 		return string(b), err

@@ -21,13 +21,13 @@ SELECT id,rol FROM miembro_comercio WHERE comercio_id=sqlc.arg(comercio_id)::uui
 -- name: UpdateComercio :one
 UPDATE comercio SET nombre=sqlc.arg(nombre)::text,razon_social=sqlc.narg(razon_social)::text,cuit=sqlc.narg(cuit)::text,actualizado_en=now() WHERE id=sqlc.arg(id)::uuid RETURNING to_jsonb(comercio)::jsonb AS data;
 -- name: ListSucursales :one
-SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.nombre,s.id),'[]'::jsonb)::jsonb AS data FROM sucursal s WHERE comercio_id=sqlc.arg(comercio_id)::uuid;
+SELECT coalesce(jsonb_agg(to_jsonb(s) - 'ultimo_numero_pedido' ORDER BY s.nombre,s.id),'[]'::jsonb)::jsonb AS data FROM sucursal s WHERE comercio_id=sqlc.arg(comercio_id)::uuid;
 -- name: GetSucursal :one
-SELECT to_jsonb(s)::jsonb AS data FROM sucursal s WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid FOR UPDATE;
+SELECT (to_jsonb(s) - 'ultimo_numero_pedido')::jsonb AS data FROM sucursal s WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid FOR UPDATE;
 -- name: CreateSucursal :one
-INSERT INTO sucursal(id,comercio_id,nombre,direccion,zona_horaria,corte_dia_operativo) VALUES(sqlc.arg(id)::uuid,sqlc.arg(comercio_id)::uuid,sqlc.arg(nombre)::text,sqlc.narg(direccion)::text,sqlc.arg(zona_horaria)::text,sqlc.arg(corte_dia_operativo)::time) RETURNING to_jsonb(sucursal)::jsonb AS data;
+INSERT INTO sucursal(id,comercio_id,nombre,direccion,zona_horaria,corte_dia_operativo) VALUES(sqlc.arg(id)::uuid,sqlc.arg(comercio_id)::uuid,sqlc.arg(nombre)::text,sqlc.narg(direccion)::text,sqlc.arg(zona_horaria)::text,sqlc.arg(corte_dia_operativo)::time) RETURNING (to_jsonb(sucursal) - 'ultimo_numero_pedido')::jsonb AS data;
 -- name: UpdateSucursal :one
-UPDATE sucursal SET nombre=sqlc.arg(nombre)::text,direccion=sqlc.narg(direccion)::text,zona_horaria=sqlc.arg(zona_horaria)::text,corte_dia_operativo=sqlc.arg(corte_dia_operativo)::time,activo=sqlc.arg(activo)::boolean,actualizado_en=now() WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid RETURNING to_jsonb(sucursal)::jsonb AS data;
+UPDATE sucursal SET nombre=sqlc.arg(nombre)::text,direccion=sqlc.narg(direccion)::text,zona_horaria=sqlc.arg(zona_horaria)::text,corte_dia_operativo=sqlc.arg(corte_dia_operativo)::time,activo=sqlc.arg(activo)::boolean,actualizado_en=now() WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid RETURNING (to_jsonb(sucursal) - 'ultimo_numero_pedido')::jsonb AS data;
 -- name: ListMiembros :one
 SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'comercio_id',m.comercio_id,'usuario_id',m.usuario_id,'rol',m.rol,'activo',m.activo,'nombre',u.nombre,'email',u.email) ORDER BY u.nombre,m.id),'[]'::jsonb)::jsonb AS data FROM miembro_comercio m JOIN usuario u ON u.id=m.usuario_id WHERE m.comercio_id=sqlc.arg(comercio_id)::uuid;
 -- name: ResolveUsuario :one
