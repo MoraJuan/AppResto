@@ -10,6 +10,7 @@ import (
 
 	"app-resto/backend/internal/apperror"
 	"app-resto/backend/internal/idempotency"
+	"app-resto/backend/internal/money"
 	"app-resto/backend/internal/organization"
 	"app-resto/backend/internal/security"
 )
@@ -346,14 +347,23 @@ func decimal(s string, scale int, zero bool) bool {
 	}
 	return true
 }
-func positiveDecimal(s string) bool    { return decimal(s, 6, false) }
-func nonnegativeDecimal(s string) bool { return decimal(s, 4, true) }
+func positiveDecimal(s string) bool { return decimal(s, 6, false) }
+func nonnegativeDecimal(s string) bool {
+	_, err := money.ParseNonNegative(s)
+	return err == nil
+}
 func MoneyTotal(lines []PurchaseLine) (string, error) {
-	sum := new(big.Rat)
+	sum := money.Zero()
 	for _, l := range lines {
-		q, _ := new(big.Rat).SetString(l.Quantity)
-		c, _ := new(big.Rat).SetString(l.UnitCost)
-		sum.Add(sum, new(big.Rat).Mul(q, c))
+		unitCost, err := money.ParseNonNegative(l.UnitCost)
+		if err != nil {
+			return "", err
+		}
+		lineAmount, err := unitCost.MulDecimal(l.Quantity)
+		if err != nil {
+			return "", err
+		}
+		sum = sum.Add(lineAmount)
 	}
-	return sum.FloatString(4), nil
+	return sum.String(), nil
 }

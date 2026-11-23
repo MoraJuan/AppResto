@@ -6,6 +6,7 @@ import type { FinancialSale, FinancialState, OrderChannel } from './types'
 import { useResource } from '../../shared/hooks/useResource'
 import { useBranchRefresh } from './useBranchRefresh'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { formatMoney } from '../../shared/money'
 
 const states: Record<FinancialState, string> = { abierta: 'Abierta', cerrada: 'Cerrada', cancelada: 'Cancelada' }
 const channels: Record<OrderChannel, string> = { salon: 'Salón', mostrador: 'Mostrador', retiro: 'Retiro' }
@@ -43,7 +44,7 @@ export function SalesPage() {
 
 function SalesTable({ rows, commerceId, branchId, currency, search }: { rows: FinancialSale[]; commerceId: string; branchId: string; currency: string; search: string }) {
   if (!rows.length) return <div className="empty-state"><h2>No hay ventas con esos filtros</h2><p>Probá cambiar el período o el estado.</p></div>
-  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Venta</th><th>Canal</th><th>Estado</th><th>Abierta</th><th>Cerrada</th><th>Total</th><th>Cobrado</th><th>Saldo</th></tr></thead><tbody>{rows.map(sale => <tr key={sale.id}><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${sale.id}`, search }}><strong>#{sale.numero}</strong></Link></td><td>{channels[sale.canal] ?? sale.canal}</td><td>{states[sale.estado_atencion] ?? sale.estado_atencion}</td><td>{dateTime(sale.abierta_en)}</td><td>{sale.cerrada_en ? dateTime(sale.cerrada_en) : '—'}</td><td>{currency} {sale.total_confirmado}</td><td>{currency} {sale.cobrado}</td><td>{currency} {sale.saldo}</td></tr>)}</tbody></table></div>
+  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Venta</th><th>Canal</th><th>Estado</th><th>Abierta</th><th>Cerrada</th><th>Total</th><th>Cobrado</th><th>Saldo</th></tr></thead><tbody>{rows.map(sale => <tr key={sale.id}><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${sale.id}`, search }}><strong>#{sale.numero}</strong></Link></td><td>{channels[sale.canal] ?? sale.canal}</td><td>{states[sale.estado_atencion] ?? sale.estado_atencion}</td><td>{dateTime(sale.abierta_en)}</td><td>{sale.cerrada_en ? dateTime(sale.cerrada_en) : '—'}</td><td>{formatMoney(currency, sale.total_confirmado)}</td><td>{formatMoney(currency, sale.cobrado)}</td><td>{formatMoney(currency, sale.saldo)}</td></tr>)}</tbody></table></div>
 }
 
 function dateTime(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('es-AR') }

@@ -3,6 +3,7 @@ package postgres
 import (
 	"app-resto/backend/internal/database"
 	db "app-resto/backend/internal/database/generated"
+	"app-resto/backend/internal/money"
 	"app-resto/backend/internal/organization"
 	orgpg "app-resto/backend/internal/organization/postgres"
 	"app-resto/backend/internal/parties"
@@ -11,7 +12,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"strings"
 	"time"
 
@@ -339,15 +339,13 @@ func decodeCursor(v string) (string, string, error) {
 func invalidCursor() error                                       { return fmt.Errorf("invalid page cursor") }
 func purchaseTotal(lines []parties.PurchaseLine) (string, error) { return parties.MoneyTotal(lines) }
 func lineTotal(quantity, cost string) (string, error) {
-	q, ok := newRat(quantity)
-	if !ok {
-		return "", fmt.Errorf("invalid quantity")
+	unitCost, err := money.ParseNonNegative(cost)
+	if err != nil {
+		return "", fmt.Errorf("invalid cost: %w", err)
 	}
-	c, ok := newRat(cost)
-	if !ok {
-		return "", fmt.Errorf("invalid cost")
+	total, err := unitCost.MulDecimal(quantity)
+	if err != nil {
+		return "", fmt.Errorf("invalid quantity: %w", err)
 	}
-	return newRatMul(q, c).FloatString(4), nil
+	return total.String(), nil
 }
-func newRat(v string) (*big.Rat, bool) { return new(big.Rat).SetString(v) }
-func newRatMul(a, b *big.Rat) *big.Rat { return new(big.Rat).Mul(a, b) }

@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
 	"regexp"
 	"strings"
 
 	"app-resto/backend/internal/apperror"
 	"app-resto/backend/internal/idempotency"
+	"app-resto/backend/internal/money"
 	"app-resto/backend/internal/organization"
 	"app-resto/backend/internal/security"
 )
@@ -612,7 +612,6 @@ func (o *Operation) UpdateOrder(ctx context.Context, id string, version int64, n
 }
 
 var decimalPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,6})?$`)
-var moneyPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,16})(?:\.[0-9]{1,2})?$`)
 
 func validQty(q string) bool { return decimalPattern.MatchString(q) && strings.Trim(q, "0.") != "" }
 func (o *Operation) AddItem(ctx context.Context, pedido, id, variant, quantity string, version int64, notes *string) (json.RawMessage, error) {
@@ -773,19 +772,19 @@ type TransferItemInput struct {
 }
 
 func validMoney(v string, positive bool) bool {
-	if !moneyPattern.MatchString(v) {
-		return false
+	if positive {
+		_, err := money.ParsePositive(v)
+		return err == nil
 	}
-	n, ok := new(big.Rat).SetString(v)
-	return ok && (!positive || n.Sign() > 0)
+	_, err := money.ParseNonNegative(v)
+	return err == nil
 }
-func moneyAtLeast(a, b string) bool {
-	x, ok := new(big.Rat).SetString(a)
-	if !ok {
+func cashCovers(cashReceived *string, amount, tip money.Money) bool {
+	if cashReceived == nil {
 		return false
 	}
-	y, ok := new(big.Rat).SetString(b)
-	return ok && x.Cmp(y) >= 0
+	cash, err := money.ParseNonNegative(*cashReceived)
+	return err == nil && cash.Cmp(amount.Add(tip)) >= 0
 }
 func jsonID(raw []byte, key string) string {
 	var v map[string]any
@@ -1077,32 +1076,30 @@ func (o *Operation) ProcessPayments(ctx context.Context, pedido, accountID strin
 			}
 			p.ID = id
 		}
-		if !security.ValidID(p.ID) || seen[p.ID] || !validMoney(p.Amount, true) || p.Tip != "" && !validMoney(p.Tip, false) {
+		amount, err := money.ParsePositive(p.Amount)
+		if !security.ValidID(p.ID) || seen[p.ID] || err != nil {
 			return nil, invalid("Importe o identificador de pago inválido")
+		}
+		tip := money.Zero()
+		if p.Tip != "" {
+			tip, err = money.ParseNonNegative(p.Tip)
+			if err != nil {
+				return nil, invalid("Importe o identificador de pago inválido")
+			}
 		}
 		seen[p.ID] = true
 		if p.MediumID != "" {
 			if !security.ValidID(p.MediumID) || p.Medium != "" && p.Medium != "efectivo" && p.Medium != "debito" && p.Medium != "credito" && p.Medium != "transferencia" && p.Medium != "billetera" {
 				return nil, invalid("Medio de pago inválido")
 			}
-			if p.CashReceived != nil {
-				needed := p.Amount
-				if p.Tip != "" {
-					needed = addMoney(p.Amount, p.Tip)
-				}
-				if !validMoney(*p.CashReceived, false) || !moneyAtLeast(*p.CashReceived, needed) {
-					return nil, invalid("Efectivo recibido debe cubrir el importe")
-				}
+			if p.CashReceived != nil && !cashCovers(p.CashReceived, amount, tip) {
+				return nil, invalid("Efectivo recibido debe cubrir el importe")
 			}
 			continue
 		}
 		switch p.Medium {
 		case "efectivo":
-			needed := p.Amount
-			if p.Tip != "" {
-				needed = addMoney(p.Amount, p.Tip)
-			}
-			if p.CashReceived == nil || !validMoney(*p.CashReceived, false) || !moneyAtLeast(*p.CashReceived, needed) {
+			if !cashCovers(p.CashReceived, amount, tip) {
 				return nil, invalid("Efectivo recibido debe cubrir el importe")
 			}
 		case "debito", "credito", "transferencia", "billetera":
@@ -1194,11 +1191,4 @@ func registeredPayments(result json.RawMessage, want int) (json.RawMessage, []re
 		}
 	}
 	return r.Payments, rows, nil
-}
-
-func addMoney(a, b string) string {
-	left, _ := new(big.Rat).SetString(a)
-	right, _ := new(big.Rat).SetString(b)
-	left.Add(left, right)
-	return left.FloatString(2)
 }
