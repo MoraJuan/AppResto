@@ -1530,7 +1530,7 @@ components:
     HistoryMedium:
       name: medio
       in: query
-      schema: {type: string, enum: [efectivo, debito, credito, transferencia, billetera]}
+      schema: {type: string, minLength: 1, maxLength: 80}
     HistoryFrom:
       name: desde
       in: query
@@ -1696,7 +1696,7 @@ components:
         nombre_contacto: {type: string, nullable: true}
         cuenta_id: {type: string, format: uuid}
         fecha: {type: string, format: date-time}
-        medio: {type: string, enum: [efectivo, debito, credito, transferencia, billetera]}
+        medio: {type: string}
         importe: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
         registrado_por_id: {type: string, format: uuid}
         responsable_nombre: {type: string, nullable: true}
@@ -1708,13 +1708,23 @@ components:
         referencia: {type: string}
     SesionCajaHistorica:
       type: object
-      required: [sesion, esperado, declarado, diferencia, medios, movimientos, movimientos_total, page, page_size]
+      required: [sesion, esperado, declarado, diferencia, medios, medios_detalle, movimientos, movimientos_total, page, page_size]
       properties:
         sesion: {type: object, additionalProperties: true}
         esperado: {type: string}
         declarado: {type: string, nullable: true}
         diferencia: {type: string, nullable: true}
         medios: {type: object, additionalProperties: {type: string}}
+        medios_detalle:
+          type: array
+          items:
+            type: object
+            required: [medio_id, nombre, clase, total]
+            properties:
+              medio_id: {type: string, format: uuid}
+              nombre: {type: string}
+              clase: {type: string, enum: [efectivo, otro]}
+              total: {type: string}
         movimientos: {type: array, items: {type: object, additionalProperties: true}}
         movimientos_total: {type: integer, minimum: 0}
         page: {type: integer, minimum: 1}
@@ -2622,10 +2632,12 @@ components:
             additionalProperties: false
             properties:
               id: {type: string, format: uuid}
-              medio: {type: string, enum: [efectivo, debito, credito, transferencia, otro]}
+              medio: {type: string, minLength: 1, maxLength: 80}
+              medio_id: {type: string, format: uuid}
               importe: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
+              propina: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
               efectivo_recibido: {type: string, pattern: '^[0-9]+\\.[0-9]{2}$'}
-            required: [medio, importe]
+            required: [importe]
       required: [version_esperada, pagos, cerrar]
     Mesa:
       type: object
