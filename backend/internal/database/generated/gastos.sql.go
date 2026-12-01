@@ -28,11 +28,7 @@ type GastoDetalleParams struct {
 }
 
 func (q *Queries) GastoDetalle(ctx context.Context, arg GastoDetalleParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, gastoDetalle,
-		arg.ComercioID,
-		arg.SucursalID,
-		arg.GastoID,
-	)
+	row := q.db.QueryRow(ctx, gastoDetalle, arg.ComercioID, arg.SucursalID, arg.GastoID)
 	var jsonb_build_object []byte
 	err := row.Scan(&jsonb_build_object)
 	return jsonb_build_object, err

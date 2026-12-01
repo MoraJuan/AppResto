@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	testSession = "00000000-0000-4000-8000-000000000010"
-	testMedium  = "00000000-0000-4000-8000-000000000011"
-	testExpense = "00000000-0000-4000-8000-000000000012"
+	testSession       = "00000000-0000-4000-8000-000000000010"
+	testExpenseMedium = "00000000-0000-4000-8000-000000000011"
+	testExpense       = "00000000-0000-4000-8000-000000000012"
 )
 
 // expenseRepo serves the expense calls and records what reached persistence.
@@ -62,7 +62,7 @@ func expenseOperation(repo *expenseRepo, role string) *Operation {
 }
 
 func validExpense() ExpenseInput {
-	return ExpenseInput{SessionID: testSession, Version: 3, Concept: "  Verdulería  ", Category: "insumos", MediumID: testMedium, Amount: "1500.005"}
+	return ExpenseInput{SessionID: testSession, Version: 3, Concept: "  Verdulería  ", Category: "insumos", MediumID: testExpenseMedium, Amount: "1500.005"}
 }
 
 func isKind(err error, kind apperror.Kind) bool {
@@ -94,7 +94,7 @@ func TestRegisterExpenseRecordsRoundedAmountAndAudits(t *testing.T) {
 		t.Fatalf("registered %d expenses, want 1", len(repo.registered))
 	}
 	got := repo.registered[0]
-	if got.Amount != "1500.01" || got.Concept != "Verdulería" || got.Category != "insumos" || got.Version != 3 || got.Actor != testActor || got.SessionID != testSession || got.MediumID != testMedium || got.ID == "" || got.MovementID == "" || got.ID == got.MovementID {
+	if got.Amount != "1500.01" || got.Concept != "Verdulería" || got.Category != "insumos" || got.Version != 3 || got.Actor != testActor || got.SessionID != testSession || got.MediumID != testExpenseMedium || got.ID == "" || got.MovementID == "" || got.ID == got.MovementID {
 		t.Errorf("unexpected expense record %+v", got)
 	}
 	if len(repo.audits) != 1 || repo.audits[0].Accion != "caja.gasto.registrar" || repo.audits[0].Entidad != "gasto" || repo.audits[0].EntidadID != got.ID {
