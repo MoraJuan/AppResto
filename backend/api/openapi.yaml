@@ -1431,6 +1431,29 @@ paths:
       operationId: obtenerPagoHistorico
       summary: Pago con responsable y vínculos de pedido y sesión
       responses: {'200': {description: Detalle; no se inventan referencias ausentes, content: {application/json: {schema: {$ref: '#/components/schemas/PagoHistorico'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/pagos/{id}/reembolsos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryID'}]
+    post:
+      operationId: reembolsarPago
+      summary: Reembolso total o parcial de un cobro
+      description: Solo propietario y encargado (los roles que cancelan pedidos). Registra un pago de tipo reembolso y un movimiento de dinero negativo en la sesión de caja abierta; sin caja abierta responde 409. Bloquea el cobro original para que la suma de reembolsos no supere su importe.
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Reembolso'}}}}
+      responses:
+        '201':
+          description: Reembolso registrado y pago original actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reembolso, pago]
+                properties:
+                  reembolso: {$ref: '#/components/schemas/PagoHistorico'}
+                  pago: {$ref: '#/components/schemas/PagoHistorico'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/caja/sesiones:
     parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {$ref: '#/components/parameters/HistoryState'}, {$ref: '#/components/parameters/HistoryFrom'}, {$ref: '#/components/parameters/HistoryUntil'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
     get:
@@ -1706,6 +1729,33 @@ components:
         tipo: {type: string, enum: [cobro, reembolso]}
         estado: {type: string, enum: [cobrado, reembolso]}
         referencia: {type: string}
+        pago_original_id: {type: string, format: uuid, description: Solo en reembolsos}
+        motivo: {type: string, description: Solo en reembolsos}
+        reembolsado: {type: string, description: 'Solo en cobros: suma de sus reembolsos'}
+        reembolsable: {type: string, description: 'Solo en cobros: importe menos reembolsos previos'}
+        reembolsos:
+          type: array
+          description: 'Solo en cobros: reembolsos registrados sobre el pago'
+          items:
+            type: object
+            required: [id, fecha, importe, motivo, medio_id, medio_nombre_snapshot, medio_clase_snapshot, registrado_por_id]
+            properties:
+              id: {type: string, format: uuid}
+              fecha: {type: string, format: date-time}
+              importe: {type: string}
+              motivo: {type: string}
+              medio_id: {type: string, format: uuid}
+              medio_nombre_snapshot: {type: string}
+              medio_clase_snapshot: {type: string, enum: [efectivo, otro]}
+              registrado_por_id: {type: string, format: uuid}
+    Reembolso:
+      type: object
+      required: [importe, motivo]
+      properties:
+        id: {type: string, format: uuid, description: Identificador opcional del reembolso}
+        importe: {type: string, pattern: '^\d+(\.\d{1,4})?$', description: Hasta lo que queda del pago; se redondea a dos decimales (half-up)}
+        motivo: {type: string, minLength: 3, maxLength: 500}
+        medio_id: {type: string, format: uuid, description: Medio de medio_pago; por defecto el del pago original}
     SesionCajaHistorica:
       type: object
       required: [sesion, esperado, declarado, diferencia, medios, medios_detalle, movimientos, movimientos_total, page, page_size]

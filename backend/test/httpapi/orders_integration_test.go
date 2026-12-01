@@ -305,6 +305,7 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	testCancellationFlow(t, h, ap, c, branch, variant)
 	testDiningFlow(t, h, ap, c, branch, variant)
 	testAccountsTransferFlow(t, h, ap, c, branch, variant)
+	testRefundFlow(t, h, ap, c, branch, variant)
 	_ = winning
 }
 
