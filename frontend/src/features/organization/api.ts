@@ -12,4 +12,6 @@ export const organizationApi = {
   members: (id: string, signal: AbortSignal) => request<Member[]>(`${commercePath(id)}/miembros`, { signal }),
   createMember: (id: string, body: MemberInput, idempotencyKey: string, serializedBody: string) => request(`${commercePath(id)}/miembros`, { method: 'POST', body, idempotencyKey, serializedBody }),
   updateMember: (id: string, member: string, body: { rol?: EmployeeRole; activo?: boolean }, idempotencyKey: string, serializedBody: string) => request(`${commercePath(id)}/miembros/${encodeURIComponent(member)}`, { method: 'PATCH', body, idempotencyKey, serializedBody }),
+  // Without Idempotency-Key on purpose: the server never stores password fingerprints.
+  resetMemberPassword: (id: string, member: string, password: string) => request(`${commercePath(id)}/miembros/${encodeURIComponent(member)}/password`, { method: 'POST', body: { password } }),
 }

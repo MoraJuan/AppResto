@@ -2,6 +2,7 @@ import { Breadcrumbs, WorkspaceSidebar } from '../shared/ui/WorkspaceNavigation'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { LoginPage } from '../features/auth/LoginPage'
+import { ChangePasswordPage, ForcedPasswordChange } from '../features/auth/ChangePasswordPage'
 import { useSession } from '../features/auth/SessionProvider'
 import { roleLabels } from '../features/organization/types'
 import { ErrorNotice, Loading } from '../shared/ui/Feedback'
@@ -57,7 +58,7 @@ function Shell() {
         {commerce.rol === 'propietario' && <NavLink to={`/comercios/${commerce.id}/empleados`}>Empleados</NavLink>}
       </>}</nav><div className="sidebar-foot"><span className="small">Organización y acceso</span><span className="small muted">App Resto</span></div>
     </WorkspaceSidebar>
-    <div className="workspace"><header className="topbar"><div><span className="small muted">ADMINISTRACIÓN</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
+    <div className="workspace"><header className="topbar"><div><span className="small muted">ADMINISTRACIÓN</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><Link className="button secondary" to="/cuenta/contrasena">Cambiar contraseña</Link><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
       <main id="main" ref={main} tabIndex={-1} className="main-content"><Breadcrumbs><Link to="/comercios">Mis comercios</Link>{commerce && <><span aria-hidden="true">/</span><Link to={`/comercios/${commerce.id}/sucursales`}>{commerce.nombre}</Link><span aria-hidden="true">/</span><span aria-current="page">{location.pathname.endsWith('/datos') ? 'Datos del comercio' : location.pathname.endsWith('/empleados') ? 'Empleados' : 'Sucursales'}</span></>}</Breadcrumbs>{error && <ErrorNotice message={error} />}<Outlet /></main>
     </div>
   </div>
@@ -72,12 +73,14 @@ export function CommerceBoundary() {
 }
 
 export function App() {
-  const { status, refresh, message } = useSession()
+  const { status, refresh, message, session } = useSession()
   if (status === 'checking') return <main className="boot-state"><Loading label="Comprobando tu sesión…" /></main>
   if (status === 'error') return <main className="boot-state"><ErrorNotice message={message} retry={() => { void refresh() }} /></main>
   if (status === 'anonymous') return <LoginPage />
+  if (session?.usuario.debe_cambiar_password) return <ForcedPasswordChange />
   return <Suspense fallback={<main className="route-loading" aria-live="polite"><RouteLoading /></main>}><Routes><Route path="/comercios/:commerceId/sucursales/:branchId" element={<CommerceBoundary />}><Route element={<BranchWorkspace />}><Route index element={null} /><Route path="mesas" element={<TablesPage />} /><Route path="mesas/:mesaId" element={<TablesPage />} /><Route path="configuracion-mesas" element={<SalonsPage />} /><Route path="pedidos" element={<OrdersPage />} /><Route path="pedidos/:pedidoId" element={<OrderDetailPage />} /><Route path="cocina" element={<KitchenPage />} /><Route path="cobros" element={<CollectionsPage />} /><Route path="ventas" element={<SalesPage />} /><Route path="ventas/:ventaId" element={<FinancialSaleDetailPage />} /><Route path="pagos/:pagoId" element={<PaymentDetailPage />} /><Route path="caja" element={<CashPage />} /><Route path="caja/sesiones/:sesionId" element={<CashSessionDetailPage />} /><Route path="stock" element={<InventoryPage />} /><Route path="clientes" element={<PartiesPage />} /></Route></Route><Route element={<Shell />}>
     <Route path="/comercios" element={<CommercePicker />} />
+    <Route path="/cuenta/contrasena" element={<ChangePasswordPage />} />
     <Route path="/comercios/:commerceId" element={<CommerceBoundary />}>
       <Route index element={<Navigate to="sucursales" replace />} />
       <Route path="sucursales" element={<BranchesPage />} />

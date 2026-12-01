@@ -18,6 +18,7 @@ function MembersWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const resource = useResource(load)
   useCommerceEvents(commerce.id, undefined, resource.reload)
   const [form, setForm] = useState<Member | 'new' | null>(null)
+  const [resetting, setResetting] = useState<Member | null>(null)
   const [search, setSearch] = useState('')
   const [success, setSuccess] = useState('')
   const members = resource.data?.filter(member => `${member.nombre} ${member.email}`.toLocaleLowerCase('es').includes(search.toLocaleLowerCase('es'))) ?? []
@@ -27,10 +28,31 @@ function MembersWorkspace({ commerce }: { commerce: CommerceAccess }) {
     {resource.loading && <Loading />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}
     {resource.data && (members.length ? <div className="member-list">{members.map(member => <article className="member-row" key={member.id}>
       <div className="member-identity"><span className="avatar" aria-hidden="true">{member.nombre.slice(0, 1).toUpperCase()}</span><div><h2>{member.nombre}</h2><p>{member.email}</p></div></div><span className="member-role">{roleLabels[member.rol]}</span><Status active={member.activo} />
-      {member.rol === 'propietario' ? <span className="small muted protected-label">Acceso protegido</span> : <button className="button secondary" onClick={() => { setSuccess(''); setForm(member) }} aria-label={`Editar acceso de ${member.nombre}`}>Editar acceso</button>}
+      {member.rol === 'propietario' ? <span className="small muted protected-label">Acceso protegido</span> : <span className="member-actions"><button className="button secondary" onClick={() => { setSuccess(''); setForm(member) }} aria-label={`Editar acceso de ${member.nombre}`}>Editar acceso</button><button className="button secondary" onClick={() => { setSuccess(''); setResetting(member) }} aria-label={`Restablecer contraseña de ${member.nombre}`}>Restablecer contraseña</button></span>}
     </article>)}</div> : <div className="empty-state"><h2>No encontramos personas</h2><p>{search ? 'Probá con otro nombre o correo.' : 'Dale acceso a una persona para sumarla al comercio.'}</p></div>)}
     {form && <MemberForm commerceId={commerce.id} member={form === 'new' ? undefined : form} onClose={() => setForm(null)} onSaved={() => { setSuccess(form === 'new' ? 'Acceso creado.' : 'Acceso actualizado.'); setForm(null); resource.reload() }} />}
+    {resetting && <PasswordResetForm commerceId={commerce.id} member={resetting} onClose={() => setResetting(null)} onSaved={() => { setSuccess(`Contraseña restablecida. ${resetting.nombre} tendrá que cambiarla al ingresar.`); setResetting(null) }} />}
   </section>
+}
+function PasswordResetForm({ commerceId, member, onClose, onSaved }: { commerceId: string; member: Member; onClose: () => void; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const password = String(new FormData(event.currentTarget).get('password'))
+    setError('')
+    if (Array.from(password).length < 12 || new TextEncoder().encode(password).length > 256) { setError('La contraseña requiere al menos 12 caracteres y hasta 256 bytes.'); return }
+    setBusy(true)
+    try { await organizationApi.resetMemberPassword(commerceId, member.id, password); onSaved() }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title="Restablecer contraseña" onClose={onClose} busy={busy}><form onSubmit={submit} noValidate>{error && <ErrorNotice message={error} />}<fieldset disabled={busy}>
+    <div className="form-summary"><strong>{member.nombre}</strong><p>{member.email}</p></div>
+    <label htmlFor="reset-password">Contraseña temporal</label><input id="reset-password" type="password" name="password" autoComplete="new-password" minLength={12} required autoFocus aria-describedby="reset-password-hint" />
+    <p id="reset-password-hint" className="field-hint">Al menos 12 caracteres. Se cierran sus sesiones abiertas y tendrá que elegir una contraseña nueva al ingresar. Compartila de forma privada.</p>
+    <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Cancelar</button><button type="submit" className="button primary">{busy ? 'Guardando…' : 'Restablecer contraseña'}</button></div>
+  </fieldset></form></Modal>
 }
 function MemberForm({ commerceId, member, onClose, onSaved }: { commerceId: string; member?: Member; onClose: () => void; onSaved: () => void }) {
   const [mode, setMode] = useState<'new' | 'existing'>('new')
