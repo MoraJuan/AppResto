@@ -1,9 +1,11 @@
 package orders
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -114,7 +116,39 @@ func withSessionVersion(expense, result json.RawMessage) (json.RawMessage, error
 		return nil, errors.New("expense result unreadable")
 	}
 	out["version_sesion"] = meta.Version
-	return json.Marshal(out)
+	return jsonbObject(out)
+}
+
+// jsonbObject writes keys in PostgreSQL jsonb order (shorter keys first, then
+// bytewise), so an idempotent replay read back from a jsonb column returns the
+// same bytes as the original response.
+func jsonbObject(fields map[string]json.RawMessage) (json.RawMessage, error) {
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if len(keys[i]) != len(keys[j]) {
+			return len(keys[i]) < len(keys[j])
+		}
+		return keys[i] < keys[j]
+	})
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		name, err := json.Marshal(k)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(name)
+		b.WriteByte(':')
+		b.Write(fields[k])
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
 }
 
 func expenseState(raw json.RawMessage) string {

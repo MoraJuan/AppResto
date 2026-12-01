@@ -231,3 +231,13 @@ func TestExpensesValidatesFilters(t *testing.T) {
 		t.Errorf("filters %+v", repo.filters)
 	}
 }
+
+func TestJSONBObjectUsesJSONBKeyOrder(t *testing.T) {
+	out, err := jsonbObject(map[string]json.RawMessage{"version_sesion": json.RawMessage(`4`), "id": json.RawMessage(`"x"`), "estado": json.RawMessage(`"vigente"`), "fecha": json.RawMessage(`"f"`), "ab": json.RawMessage(`{"b": 1, "a": 2}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"ab":{"b": 1, "a": 2},"id":"x","fecha":"f","estado":"vigente","version_sesion":4}`; string(out) != want {
+		t.Errorf("jsonbObject = %s, want %s", out, want)
+	}
+}
