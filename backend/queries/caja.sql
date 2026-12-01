@@ -67,6 +67,11 @@ FROM medio_pago WHERE comercio_id=sqlc.arg(comercio_id)::uuid;
 SELECT jsonb_build_object('id',id,'nombre',nombre,'clase',clase,'activo',activo,'integrado',integrado,'editable',NOT integrado,'version',version)
 FROM medio_pago WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid;
 
+-- name: ClaseMedioPagoActivo :one
+-- Class of an active payment medium, by id or (when no id is given) by code.
+SELECT clase FROM medio_pago WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND activo
+ AND (sqlc.narg(id)::uuid IS NOT NULL AND id=sqlc.narg(id)::uuid OR sqlc.narg(id)::uuid IS NULL AND codigo=sqlc.arg(codigo)::text);
+
 -- name: CrearMedioPago :one
 INSERT INTO medio_pago(id,comercio_id,codigo,nombre,clase,integrado)
 VALUES(sqlc.arg(id)::uuid,sqlc.arg(comercio_id)::uuid,'custom:'||sqlc.arg(id)::uuid::text,sqlc.arg(nombre)::text,sqlc.arg(clase)::text,false)
@@ -87,6 +92,7 @@ SELECT jsonb_build_object('sesion',jsonb_strip_nulls(jsonb_build_object('id',ss.
  'declarado',ss.efectivo_declarado::text,
  'diferencia',CASE WHEN ss.efectivo_declarado IS NULL THEN NULL ELSE (ss.efectivo_declarado-ss.saldo_inicial-coalesce((SELECT sum(md.importe_firmado) FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id AND md.medio_clase_snapshot='efectivo'),0))::numeric(19,2)::text END,
  'medios',coalesce((SELECT jsonb_object_agg(t.medio,t.total::numeric(19,2)::text) FROM (SELECT md.medio,sum(md.importe_firmado) AS total FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id GROUP BY md.medio) t),'{}'::jsonb),
+ 'medios_detalle',coalesce((SELECT jsonb_agg(jsonb_build_object('medio_id',t.medio_pago_id,'nombre',m.nombre,'clase',m.clase,'total',t.total::numeric(19,2)::text) ORDER BY m.nombre,m.id) FROM (SELECT md.medio_pago_id,sum(md.importe_firmado) AS total FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id GROUP BY md.medio_pago_id) t JOIN medio_pago m ON m.comercio_id=ss.comercio_id AND m.id=t.medio_pago_id),'[]'::jsonb),
  'movimientos_total',(SELECT count(*) FROM movimiento_dinero md WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id),
  'page',sqlc.arg(page)::int,'page_size',sqlc.arg(page_size)::int,
  'movimientos',coalesce((SELECT jsonb_agg(movimiento ORDER BY fecha,id) FROM (SELECT md.id,md.fecha, jsonb_strip_nulls(jsonb_build_object('id',md.id,'pago_id',pa.id,'pedido_id',cv.pedido_id,'origen',md.origen_tipo,'fecha',md.fecha,'medio',md.medio,'medio_id',md.medio_pago_id,'medio_nombre_snapshot',md.medio_nombre_snapshot,'medio_clase_snapshot',md.medio_clase_snapshot,'importe',md.importe_firmado::text,'registrado_por_id',md.registrado_por_id,'tipo',CASE WHEN md.origen_tipo='manual' THEN CASE WHEN md.importe_firmado>0 THEN 'ingreso' ELSE 'egreso' END ELSE pa.tipo END,'tipo_pago',pa.tipo,'motivo',md.motivo,'referencia',coalesce(md.referencia,pa.referencia),'pedido_numero',(SELECT p.numero FROM pedido p WHERE p.comercio_id=cv.comercio_id AND p.sucursal_id=cv.sucursal_id AND p.id=cv.pedido_id))) AS movimiento FROM movimiento_dinero md LEFT JOIN pago pa ON pa.comercio_id=md.comercio_id AND pa.sucursal_id=md.sucursal_id AND pa.id=md.pago_id LEFT JOIN cuenta_venta cv ON cv.comercio_id=pa.comercio_id AND cv.sucursal_id=pa.sucursal_id AND cv.id=pa.cuenta_id WHERE md.comercio_id=ss.comercio_id AND md.sucursal_id=ss.sucursal_id AND md.sesion_caja_id=ss.id ORDER BY md.fecha,md.id LIMIT sqlc.arg(page_size)::int OFFSET ((sqlc.arg(page)::int-1)*sqlc.arg(page_size)::int)) page_rows),'[]'::jsonb))

@@ -44,6 +44,9 @@ type Repository interface {
 	TransferConsumption(context.Context, string, string, string, string, string, string, string, string, string, int64, int64, []byte) (json.RawMessage, error)
 	AccountSummary(context.Context, string, string, string, string) (json.RawMessage, error)
 	ProcessPayments(context.Context, string, string, string, string, string, int64, []byte, bool) (json.RawMessage, error)
+	// PaymentMediumClass returns the class of an active payment medium of the
+	// commerce, by id or else by code, or "" when there is none.
+	PaymentMediumClass(context.Context, string, string, string) (string, error)
 	Table(context.Context, string, string, string) (json.RawMessage, error)
 	CreateTable(context.Context, string, string, string, int, int, string, bool, *string, *string, int, int, int, int) (json.RawMessage, error)
 	UpdateTable(context.Context, string, string, string, *int, *int, *string, *bool, *string, *string, *int, *int, *int, *int) (json.RawMessage, error)
@@ -771,6 +774,9 @@ type TransferItemInput struct {
 	DestinationAccountID string `json:"cuenta_destino_id"`
 }
 
+// validMediumCode accepts a payment medium code shaped like medio_pago.codigo;
+// whether it exists is checked against the table.
+func validMediumCode(v string) bool { return len(v) >= 1 && len(v) <= 80 && strings.TrimSpace(v) == v }
 func validMoney(v string, positive bool) bool {
 	if positive {
 		_, err := money.ParsePositive(v)
@@ -1067,6 +1073,8 @@ func (o *Operation) ProcessPayments(ctx context.Context, pedido, accountID strin
 		return nil, invalid("Pedido, versión o medios de pago inválidos")
 	}
 	seen := map[string]bool{}
+	amounts := make([]money.Money, len(payments))
+	tips := make([]money.Money, len(payments))
 	for i := range payments {
 		p := &payments[i]
 		if p.ID == "" {
@@ -1088,26 +1096,29 @@ func (o *Operation) ProcessPayments(ctx context.Context, pedido, accountID strin
 			}
 		}
 		seen[p.ID] = true
-		if p.MediumID != "" {
-			if !security.ValidID(p.MediumID) || p.Medium != "" && p.Medium != "efectivo" && p.Medium != "debito" && p.Medium != "credito" && p.Medium != "transferencia" && p.Medium != "billetera" {
-				return nil, invalid("Medio de pago inválido")
-			}
-			if p.CashReceived != nil && !cashCovers(p.CashReceived, amount, tip) {
-				return nil, invalid("Efectivo recibido debe cubrir el importe")
-			}
-			continue
+		amounts[i], tips[i] = amount, tip
+		if p.MediumID != "" && !security.ValidID(p.MediumID) || p.MediumID == "" && !validMediumCode(p.Medium) {
+			return nil, invalid("Medio de pago inválido")
 		}
-		switch p.Medium {
+	}
+	// medio_pago is the only source of payment media: its class decides
+	// whether cash received applies, for built-in and owner-created media alike.
+	for i, p := range payments {
+		class, e := o.repo.PaymentMediumClass(ctx, o.commerce, p.MediumID, p.Medium)
+		if e != nil {
+			return nil, e
+		}
+		switch class {
 		case "efectivo":
-			if !cashCovers(p.CashReceived, amount, tip) {
+			if !cashCovers(p.CashReceived, amounts[i], tips[i]) {
 				return nil, invalid("Efectivo recibido debe cubrir el importe")
 			}
-		case "debito", "credito", "transferencia", "billetera":
+		case "otro":
 			if p.CashReceived != nil {
-				return nil, invalid("El efectivo recibido solo aplica a efectivo")
+				return nil, invalid("El efectivo recibido solo aplica a medios de clase efectivo")
 			}
 		default:
-			return nil, invalid("Medio de pago inválido")
+			return nil, invalid("Medio de pago inexistente o inactivo")
 		}
 	}
 	before, e := o.repo.Order(ctx, o.commerce, o.branch, pedido)
