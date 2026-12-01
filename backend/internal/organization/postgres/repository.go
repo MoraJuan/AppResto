@@ -104,6 +104,15 @@ func (r *Repository) ResolveUsuario(ctx context.Context, in organization.Resolve
 	return out, database.ApplicationError(err)
 }
 
+func (r *Repository) ResetMiembroPassword(ctx context.Context, memberID, passwordHash string) ([]byte, error) {
+	id, err := security.ID(memberID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := r.q.ResetMiembroPassword(ctx, db.ResetMiembroPasswordParams{ID: id, PasswordHash: passwordHash})
+	return out, database.ApplicationError(err)
+}
+
 func (r *Repository) UpdateComercio(ctx context.Context, in organization.UpdateComercioParams) ([]byte, error) {
 	ids, err := identifiers(in.ID)
 	if err != nil {

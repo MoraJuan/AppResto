@@ -4,6 +4,8 @@
 
 `00006_pedidos.sql` crea mesas, pedidos e ítems con llaves compuestas de comercio/sucursal, RLS, un pedido abierto único por mesa e historial de anulaciones. El contador técnico vive en `sucursal` y se incrementa mediante una función transaccional con autorización explícita. Cada mutación S02 confirma su clave idempotente y genera auditoría/evento outbox en la misma transacción.
 
+`00018_cambio_password.sql` agrega `usuario.debe_cambiar_password` y dos funciones SECURITY DEFINER: `auth_change_password` (cambio propio; aplica solo si el hash verificado sigue vigente y revoca las demás sesiones del usuario) y `miembro_restablecer_password` (restablecimiento del propietario; marca el cambio obligatorio, revoca todas las sesiones y rechaza identidades que pertenecen a otro comercio o son propietarias). Los números 00016 y 00017 quedan reservados para otros cambios en curso.
+
 Primero ejecutar `admin provision-db` con credenciales administrativas; después `docker compose run --rm --no-deps tools goose up` desde la raíz. El administrador de migraciones debe ser el administrador PostgreSQL del entorno: las funciones SECURITY DEFINER de acceso requieren acceso global a identidades y pertenencias, tienen search_path fijo y no son ejecutables por PUBLIC.
 
 `goose down` elimina estas tablas y sus datos. Las pruebas de reversión se ejecutan únicamente en `app_resto_test`. No revocar ni revertir migraciones sobre datos de desarrollo que se quieran conservar.

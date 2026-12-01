@@ -18,6 +18,7 @@ type Repository struct{ q *db.Queries }
 func New(conn db.DBTX) *Repository { return &Repository{q: db.New(conn)} }
 
 var _ auth.Repository = (*Repository)(nil)
+var _ auth.PasswordRepository = (*Repository)(nil)
 
 func decode(data []byte, err error, target any) error {
 	if err != nil {
@@ -55,4 +56,8 @@ func (r *Repository) CreateSession(ctx context.Context, in auth.NewSession) (boo
 func (r *Repository) RevokeSession(ctx context.Context, hash []byte) error {
 	_, err := r.q.RevokeSession(ctx, hash)
 	return database.ApplicationError(err)
+}
+func (r *Repository) ChangePassword(ctx context.Context, sessionHash []byte, currentHash, newHash string) (bool, error) {
+	ok, err := r.q.ChangePassword(ctx, db.ChangePasswordParams{TokenHash: sessionHash, PasswordActual: currentHash, PasswordNueva: newHash})
+	return ok, database.ApplicationError(err)
 }

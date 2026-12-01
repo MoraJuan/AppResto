@@ -14,6 +14,10 @@ type User struct {
 	Nombre string `json:"nombre"`
 	Email  string `json:"email"`
 	Estado string `json:"estado"`
+
+	// DebeCambiarPassword is set after an owner reset: the user keeps a session
+	// but can only change the password until it is cleared.
+	DebeCambiarPassword bool `json:"debe_cambiar_password"`
 }
 type Credentials struct {
 	User
@@ -40,8 +44,15 @@ type Repository interface {
 	CreateSession(context.Context, NewSession) (bool, error)
 	RevokeSession(context.Context, []byte) error
 }
+// PasswordRepository is the optional capability to replace the password of the
+// identity behind a session and revoke its other sessions. Business identities
+// support it; platform administrators do not.
+type PasswordRepository interface {
+	ChangePassword(ctx context.Context, sessionHash []byte, currentHash, newHash string) (bool, error)
+}
 type Passwords interface {
 	Verify(context.Context, string, string) (bool, error)
+	Hash(context.Context, string) (string, error)
 }
 type Service struct {
 	repo      Repository
@@ -131,4 +142,67 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 		return apperror.Unauthenticated()
 	}
 	return s.repo.RevokeSession(ctx, hash)
+}
+
+// ChangePassword replaces the password of the session's user after proving the
+// current one. The calling session stays open and every other one is revoked.
+// It is called after authenticating and validating CSRF at the HTTP boundary.
+func (s *Service) ChangePassword(ctx context.Context, token, current, next, ip string) error {
+	hash, err := security.TokenHash(token)
+	if err != nil {
+		return apperror.Unauthenticated()
+	}
+	repo, ok := s.repo.(PasswordRepository)
+	if !ok {
+		return apperror.Forbidden()
+	}
+	if !security.PasswordValid(next) {
+		return apperror.New(apperror.Invalid, "La contraseña nueva requiere al menos 12 caracteres y hasta 256 bytes")
+	}
+	if next == current {
+		return apperror.New(apperror.Invalid, "La contraseña nueva debe ser distinta de la actual")
+	}
+	session, err := s.repo.Session(ctx, hash)
+	if err != nil {
+		return err
+	}
+	if session.ID == "" {
+		return apperror.Unauthenticated()
+	}
+	// Failed attempts share the login budget, so a stolen session cannot guess
+	// the current password faster than the login form allows.
+	if !s.limits.allow(ip, session.Email) {
+		return apperror.New(apperror.RateLimited, "Demasiados intentos; intentá más tarde")
+	}
+	wrong := apperror.New(apperror.Invalid, "La contraseña actual no es correcta")
+	if len(current) > 256 {
+		return wrong
+	}
+	cred, err := s.repo.Credentials(ctx, session.Email)
+	if err != nil {
+		return err
+	}
+	if cred.ID != session.ID || cred.PasswordHash == "" {
+		return apperror.Unauthenticated()
+	}
+	valid, err := s.passwords.Verify(ctx, cred.PasswordHash, current)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return wrong
+	}
+	newHash, err := s.passwords.Hash(ctx, next)
+	if err != nil {
+		return err
+	}
+	changed, err := repo.ChangePassword(ctx, hash, cred.PasswordHash, newHash)
+	if err != nil {
+		return err
+	}
+	if !changed {
+		return apperror.New(apperror.Conflict, "La contraseña cambió mientras tanto; volvé a intentar")
+	}
+	s.limits.succeeded(ip, session.Email)
+	return nil
 }

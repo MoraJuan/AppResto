@@ -641,13 +641,14 @@ type TrasladoConsumoItem struct {
 }
 
 type Usuario struct {
-	ID            pgtype.UUID
-	Nombre        string
-	Email         string
-	PasswordHash  string
-	Estado        string
-	CreadoEn      pgtype.Timestamptz
-	ActualizadoEn pgtype.Timestamptz
+	ID                  pgtype.UUID
+	Nombre              string
+	Email               string
+	PasswordHash        string
+	Estado              string
+	CreadoEn            pgtype.Timestamptz
+	ActualizadoEn       pgtype.Timestamptz
+	DebeCambiarPassword bool
 }
 
 type VarianteProducto struct {

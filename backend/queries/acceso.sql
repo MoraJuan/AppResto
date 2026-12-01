@@ -40,3 +40,7 @@ SELECT to_jsonb(m)::jsonb AS data FROM miembro_comercio m WHERE comercio_id=sqlc
 UPDATE miembro_comercio SET rol=sqlc.arg(rol)::text,activo=sqlc.arg(activo)::boolean,actualizado_en=now() WHERE comercio_id=sqlc.arg(comercio_id)::uuid AND id=sqlc.arg(id)::uuid AND rol<>'propietario' RETURNING to_jsonb(miembro_comercio)::jsonb AS data;
 -- name: Audit :exec
 INSERT INTO auditoria(id,comercio_id,sucursal_id,actor_id,accion,entidad,entidad_id,antes,despues) VALUES(sqlc.arg(id)::uuid,sqlc.arg(comercio_id)::uuid,sqlc.narg(sucursal_id)::uuid,sqlc.arg(actor_id)::uuid,sqlc.arg(accion)::text,sqlc.arg(entidad)::text,sqlc.arg(entidad_id)::uuid,sqlc.narg(antes)::jsonb,sqlc.narg(despues)::jsonb);
+-- name: ChangePassword :one
+SELECT auth_change_password(sqlc.arg(token_hash)::bytea,sqlc.arg(password_actual)::text,sqlc.arg(password_nueva)::text)::boolean AS ok;
+-- name: ResetMiembroPassword :one
+SELECT miembro_restablecer_password(sqlc.arg(id)::uuid,sqlc.arg(password_hash)::text)::jsonb AS data;

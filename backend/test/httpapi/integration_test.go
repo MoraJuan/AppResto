@@ -579,6 +579,7 @@ func TestIntegration(t *testing.T) {
 		status(t, request(h, cb, "GET", pathA+"/miembros", nil, false), 403)
 		status(t, request(h, ca, "GET", pathA+"/miembros", nil, false), 200)
 	})
+	t.Run("password change and owner reset", func(t *testing.T) { testPasswords(t, h, ap, a, b) })
 	t.Run("audit atomicity", func(t *testing.T) {
 		initial := scalar(t, ap, "SELECT count(*) FROM sucursal WHERE comercio_id=$1", a.ComercioID)
 		_, err := ap.Exec(ctx, "REVOKE INSERT ON auditoria FROM app_resto_app")

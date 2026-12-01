@@ -63,6 +63,23 @@ func (q *Queries) Audit(ctx context.Context, arg AuditParams) error {
 	return err
 }
 
+const changePassword = `-- name: ChangePassword :one
+SELECT auth_change_password($1::bytea,$2::text,$3::text)::boolean AS ok
+`
+
+type ChangePasswordParams struct {
+	TokenHash      []byte
+	PasswordActual string
+	PasswordNueva  string
+}
+
+func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) (bool, error) {
+	row := q.db.QueryRow(ctx, changePassword, arg.TokenHash, arg.PasswordActual, arg.PasswordNueva)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const createMiembro = `-- name: CreateMiembro :one
 INSERT INTO miembro_comercio(id,comercio_id,usuario_id,rol) VALUES($1::uuid,$2::uuid,$3::uuid,$4::text) RETURNING to_jsonb(miembro_comercio)::jsonb AS data
 `
@@ -231,6 +248,22 @@ SELECT to_jsonb(c)::jsonb AS data FROM comercio c WHERE c.id=$1::uuid FOR UPDATE
 
 func (q *Queries) LockComercio(ctx context.Context, id pgtype.UUID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, lockComercio, id)
+	var data []byte
+	err := row.Scan(&data)
+	return data, err
+}
+
+const resetMiembroPassword = `-- name: ResetMiembroPassword :one
+SELECT miembro_restablecer_password($1::uuid,$2::text)::jsonb AS data
+`
+
+type ResetMiembroPasswordParams struct {
+	ID           pgtype.UUID
+	PasswordHash string
+}
+
+func (q *Queries) ResetMiembroPassword(ctx context.Context, arg ResetMiembroPasswordParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, resetMiembroPassword, arg.ID, arg.PasswordHash)
 	var data []byte
 	err := row.Scan(&data)
 	return data, err

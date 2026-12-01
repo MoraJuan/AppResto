@@ -90,6 +90,10 @@ type MemberRepository interface {
 	ResolveUsuario(context.Context, ResolveUsuarioParams) ([]byte, error)
 	UpdateMiembro(context.Context, UpdateMiembroParams) ([]byte, error)
 	ListMiembros(context.Context, string) ([]byte, error)
+	// ResetMiembroPassword sets a temporary password for the member's user,
+	// forces a change on next login and revokes all of that user's sessions.
+	// It returns nil data when the member does not belong to the commerce.
+	ResetMiembroPassword(ctx context.Context, memberID, passwordHash string) ([]byte, error)
 }
 
 // Repository composes capabilities sharing one transaction. Mutation results
