@@ -159,7 +159,6 @@ WITH original AS MATERIALIZED (
  SELECT md.id,md.comercio_id,md.sucursal_id,md.gasto_id,md.medio,md.medio_pago_id,md.medio_nombre_snapshot,md.medio_clase_snapshot,md.importe_firmado
  FROM movimiento_dinero md
  WHERE md.comercio_id=$1::uuid AND md.sucursal_id=$2::uuid AND md.gasto_id=$3::uuid AND md.reversion_de_id IS NULL
- FOR UPDATE
 ), sesion AS MATERIALIZED (
  SELECT ss.id FROM sesion_caja ss WHERE ss.comercio_id=$1::uuid AND ss.sucursal_id=$2::uuid AND ss.cerrada_en IS NULL
  ORDER BY ss.abierta_en DESC LIMIT 1 FOR UPDATE
