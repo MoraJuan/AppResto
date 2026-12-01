@@ -52,6 +52,7 @@ func (s *business) orderRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST "+base+"/pedidos/{id}/cuentas/{cuenta_id}/confirmar", s.orderProtected(true, s.confirmSpecificAccount))
 	m.HandleFunc("POST "+base+"/pedidos/{id}/cuentas/{cuenta_id}/pagos", s.orderProtected(true, s.processPayments))
 	m.HandleFunc("POST "+base+"/pedidos/{origen_id}/traslados", s.orderProtected(true, s.transferConsumption))
+	s.expenseRoutes(m, base)
 }
 
 type orderOp func(context.Context, *orders.Operation, scope, http.ResponseWriter, *http.Request) (any, int, error)

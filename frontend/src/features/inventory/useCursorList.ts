@@ -2,12 +2,13 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import type { Page } from './api'
 
-type State<T> = { loading: boolean; loadingMore: boolean; data?: Page<T>; error: string }
-type LoadPage<T> = (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T>>
+type State<P> = { loading: boolean; loadingMore: boolean; data?: P; error: string }
+type LoadPage<P> = (cursor: string | undefined, signal: AbortSignal) => Promise<P>
 
-export function useCursorList<T>(loadPage: LoadPage<T>) {
+// P may extend Page with fields that describe the whole list (such as totals); each page refreshes them.
+export function useCursorList<T, P extends Page<T> = Page<T>>(loadPage: LoadPage<P>) {
   const [version, reload] = useReducer((value: number) => value + 1, 0)
-  const [state, setState] = useState<State<T>>({ loading: true, loadingMore: false, error: '' })
+  const [state, setState] = useState<State<P>>({ loading: true, loadingMore: false, error: '' })
   const controllerRef = useRef<AbortController | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -27,7 +28,7 @@ export function useCursorList<T>(loadPage: LoadPage<T>) {
     setState(current => ({ ...current, loadingMore: true, error: '' }))
     try {
       const next = await loadPage(cursor, controller.signal)
-      if (!controller.signal.aborted) setState(current => ({ loading: false, loadingMore: false, data: { items: [...(current.data?.items ?? []), ...next.items], siguiente_cursor: next.siguiente_cursor }, error: '' }))
+      if (!controller.signal.aborted) setState(current => ({ loading: false, loadingMore: false, data: { ...next, items: [...(current.data?.items ?? []), ...next.items] }, error: '' }))
     } catch (error) {
       if (!controller.signal.aborted) setState(current => ({ ...current, loadingMore: false, error: errorMessage(error) }))
     }
