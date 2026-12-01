@@ -684,7 +684,17 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 	otherMethod := requestKey(h, c, "POST", root+"/medios-pago", map[string]any{"nombre": "Tarjeta empresa", "clase": "otro"}, "flow-method-other")
 	status(t, otherMethod, 201)
 	otherMethodID := objectID(t, otherMethod)
-	partial := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": confirmed.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.50"}, {"medio_id": otherMethodID, "importe": "1.00"}}, "cerrar": false}, "flow-payment-partial")
+	// The medium's class in medio_pago, not a fixed list, decides whether cash received applies.
+	for i, bad := range []map[string]any{
+		{"medio_id": cashMethodID, "importe": "1.00"},
+		{"medio_id": otherMethodID, "importe": "1.00", "efectivo_recibido": "1.00"},
+		{"medio": "custom:00000000-0000-4000-8000-000000000000", "importe": "1.00"},
+		{"medio": "cheque", "importe": "1.00"},
+	} {
+		status(t, requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": confirmed.Pedido.Version, "pagos": []map[string]any{bad}, "cerrar": false}, fmt.Sprintf("flow-payment-bad-medium-%d", i)), 400)
+	}
+	// An owner-created medium can also be referenced by its code.
+	partial := requestKey(h, c, "POST", branch+"/pedidos/"+order.ID+"/pagos", map[string]any{"version_esperada": confirmed.Pedido.Version, "pagos": []map[string]any{{"medio": "efectivo", "importe": "1.00", "efectivo_recibido": "1.50"}, {"medio": "custom:" + otherMethodID, "importe": "1.00"}}, "cerrar": false}, "flow-payment-partial")
 	status(t, partial, 200)
 	var paid struct {
 		Pedido struct {
@@ -866,6 +876,11 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 	if err := json.Unmarshal(payments.body, &paymentPage); err != nil || paymentPage.Total != 1 || len(paymentPage.Items) != 1 || paymentPage.Items[0].Pedido != order.ID || paymentPage.Items[0].Account != confirmed.Cuenta.ID || paymentPage.Items[0].Owner != "Orders Owner" || paymentPage.Items[0].Medium != "custom:"+cashMethodID || paymentPage.Items[0].MediumName != "Efectivo QR" || paymentPage.Items[0].MediumClass != "efectivo" || paymentPage.Items[0].Amount == "" || paymentPage.Items[0].CashID == "" || paymentPage.Items[0].Session != sessionID {
 		t.Fatalf("payment history mismatch: %s err=%v", payments.body, err)
 	}
+	byCode := request(h, c, "GET", branch+"/pagos?medio=custom:"+cashMethodID+"&page=1&page_size=10", nil, false)
+	status(t, byCode, 200)
+	if err := json.Unmarshal(byCode.body, &paymentPage); err != nil || paymentPage.Total != 1 || paymentPage.Items[0].MediumName != "Efectivo QR" {
+		t.Fatalf("payment history by custom medium code mismatch: %s err=%v", byCode.body, err)
+	}
 	disabledMethod := requestKey(h, c, "DELETE", root+"/medios-pago/"+cashMethodID, map[string]any{"version_esperada": 1}, "flow-method-disable")
 	status(t, disabledMethod, 200)
 	disabledReplay := requestKey(h, c, "DELETE", root+"/medios-pago/"+cashMethodID, map[string]any{"version_esperada": 1}, "flow-method-disable")
@@ -933,13 +948,28 @@ func testDiningFlow(t *testing.T, h http.Handler, ap *pgxpool.Pool, c client, br
 		Declared   string            `json:"declarado"`
 		Difference string            `json:"diferencia"`
 		Mediums    map[string]string `json:"medios"`
-		Movements  []map[string]any  `json:"movimientos"`
-		Total      int               `json:"movimientos_total"`
-		Page       int               `json:"page"`
-		PageSize   int               `json:"page_size"`
+		ByMedium   []struct {
+			ID    string `json:"medio_id"`
+			Name  string `json:"nombre"`
+			Class string `json:"clase"`
+			Total string `json:"total"`
+		} `json:"medios_detalle"`
+		Movements []map[string]any `json:"movimientos"`
+		Total     int              `json:"movimientos_total"`
+		Page      int              `json:"page"`
+		PageSize  int              `json:"page_size"`
 	}
 	if err := json.Unmarshal(sessionDetail.body, &cashDetail); err != nil || cashDetail.Expected != "107.50" || cashDetail.Declared != "107.50" || cashDetail.Difference != "0.00" || cashDetail.Mediums["efectivo"] != "6.00" || cashDetail.Mediums["custom:"+cashMethodID] != "1.50" || cashDetail.Mediums["custom:"+otherMethodID] != "1.00" || cashDetail.Total != 4 || len(cashDetail.Movements) != 4 || cashDetail.Page != 1 || cashDetail.PageSize != 10 || !strings.Contains(string(sessionDetail.body), "pago_id") || !strings.Contains(string(sessionDetail.body), order.ID) || !strings.Contains(string(sessionDetail.body), "Fondo de caja") || !strings.Contains(string(sessionDetail.body), "\"origen\":\"manual\"") {
 		t.Fatalf("cash session reconciliation missing: %s", sessionDetail.body)
+	}
+	expectedByMedium := map[string]string{"Efectivo": "6.00", "Efectivo QR": "1.50", "Tarjeta empresa": "1.00"}
+	if len(cashDetail.ByMedium) != len(expectedByMedium) {
+		t.Fatalf("cash session totals by medium: %s", sessionDetail.body)
+	}
+	for _, m := range cashDetail.ByMedium {
+		if expectedByMedium[m.Name] != m.Total || m.ID == "" {
+			t.Fatalf("cash session total for %q is %s: %s", m.Name, m.Total, sessionDetail.body)
+		}
 	}
 	status(t, request(h, client{}, "GET", branch+"/ventas", nil, false), 401)
 	if n := scalar(t, ap, "SELECT count(*) FROM comanda c JOIN pedido p ON p.id=c.pedido_id WHERE p.id=$1", order.ID); n != 2 {

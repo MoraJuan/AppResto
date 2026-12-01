@@ -4,8 +4,8 @@ import { ErrorNotice } from '../../shared/ui/Feedback'
 import { serviceApi } from './api'
 import type { PaymentMethodOption } from './types'
 
-const legacyLabels: Record<string, string> = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', billetera: 'Billetera' }
-export const paymentMethodLabel = (method: string, snapshot?: string | null) => snapshot?.trim() || legacyLabels[method] || (method === 'efectivo' ? 'Efectivo' : method === 'otro' ? 'Otros medios' : 'Medio de pago')
+// Payments and cash movements carry the medium name as it was when recorded.
+export const paymentMethodLabel = (snapshot?: string | null) => snapshot?.trim() || 'Medio de pago'
 export const paymentMethodIsCash = (methods: PaymentMethodOption[], id: string) => methods.some(method => method.id === id && method.clase === 'efectivo')
 
 export function PaymentMethodSelect({ id, value, methods, onChange, disabled }: { id: string; value: string; methods: PaymentMethodOption[]; onChange: (value: string) => void; disabled?: boolean }) {

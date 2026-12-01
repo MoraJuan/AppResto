@@ -20,7 +20,7 @@ export function PaymentDetailPage() {
     {payment && <article className="financial-detail panel">
       <dl className="financial-facts">
         <div><dt>Estado</dt><dd>{payment.estado}</dd></div><div><dt>Tipo</dt><dd>{payment.tipo}</dd></div>
-        <div><dt>Fecha</dt><dd>{dateTime(payment.fecha)}</dd></div><div><dt>Medio</dt><dd>{paymentMethodLabel(payment.medio_id ?? payment.medio ?? '', payment.medio_nombre_snapshot)}</dd></div>
+        <div><dt>Fecha</dt><dd>{dateTime(payment.fecha)}</dd></div><div><dt>Medio</dt><dd>{paymentMethodLabel(payment.medio_nombre_snapshot)}</dd></div>
         <div><dt>Importe</dt><dd><strong>{commerce.moneda} {payment.importe}</strong></dd></div><div><dt>Referencia</dt><dd>{payment.referencia || '—'}</dd></div>
         <div><dt>Responsable</dt><dd>{payment.responsable_nombre ?? '—'}</dd></div><div><dt>Caja</dt><dd>{payment.caja_nombre}</dd></div>
         {payment.pedido_numero !== undefined && <div><dt>Atención</dt><dd>#{payment.pedido_numero}{payment.nombre_contacto ? ` · ${payment.nombre_contacto}` : ''}</dd></div>}

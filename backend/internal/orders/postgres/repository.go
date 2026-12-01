@@ -262,6 +262,17 @@ func (r *Repository) AccountSummary(ctx context.Context, c, b, pedido, account s
 	}
 	return v, nil
 }
+func (r *Repository) PaymentMediumClass(ctx context.Context, c, mediumID, code string) (string, error) {
+	var mid pgtype.UUID
+	if mediumID != "" {
+		mid = id(mediumID)
+	}
+	v, e := r.q.ClaseMedioPagoActivo(ctx, db.ClaseMedioPagoActivoParams{ComercioID: id(c), ID: mid, Codigo: code})
+	if errors.Is(e, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return v, database.ApplicationError(e)
+}
 func (r *Repository) ProcessPayments(ctx context.Context, c, b, pedido, account, actor string, version int64, payments []byte, closeOrder bool) (json.RawMessage, error) {
 	var accountID pgtype.UUID
 	if account != "" {

@@ -552,13 +552,9 @@ func (s *business) getCashSession(ctx context.Context, o *orders.Operation, _ sc
 	v, e := o.CashSession(ctx, r.PathValue("id"), f)
 	return json.RawMessage(v), 200, e
 }
-func validPaymentMedium(v string) bool {
-	switch v {
-	case "efectivo", "debito", "credito", "transferencia", "billetera":
-		return true
-	}
-	return false
-}
+// validPaymentMedium checks the shape of a medio_pago code used as a history
+// filter; an unknown code simply matches no payments.
+func validPaymentMedium(v string) bool { return len(v) >= 1 && len(v) <= 80 }
 
 type orderBody struct {
 	Canal         string  `json:"canal"`

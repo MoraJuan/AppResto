@@ -22,6 +22,7 @@ type auditRepo struct {
 	Repository
 	command  json.RawMessage
 	payments json.RawMessage
+	classes  map[string]string
 	audits   []string
 }
 
@@ -36,6 +37,9 @@ func (r *auditRepo) ConfirmRound(context.Context, string, string, string, string
 }
 func (r *auditRepo) ProcessPayments(context.Context, string, string, string, string, string, int64, []byte, bool) (json.RawMessage, error) {
 	return r.payments, nil
+}
+func (r *auditRepo) PaymentMediumClass(_ context.Context, _, id, code string) (string, error) {
+	return r.classes[id+code], nil
 }
 func (r *auditRepo) AccountSummary(context.Context, string, string, string, string) (json.RawMessage, error) {
 	return json.RawMessage(`{}`), nil
@@ -79,7 +83,7 @@ func TestProcessPaymentsFailsOnMalformedResult(t *testing.T) {
 		`{"pagos":[{"id":"","importe":"10.00"}]}`,
 		`{"pagos":[{"id":"` + testPayment + `"}]}`,
 	} {
-		repo := &auditRepo{payments: json.RawMessage(result)}
+		repo := &auditRepo{payments: json.RawMessage(result), classes: map[string]string{"debito": "otro"}}
 		in := []PaymentInput{{ID: testPayment, Medium: "debito", Amount: "10.00"}}
 		if _, e := operation(repo, "cajero").ProcessPayments(context.Background(), testOrder, "", 1, in, false); e == nil {
 			t.Errorf("result %s: payment registered without its audit", result)
@@ -93,7 +97,7 @@ func TestProcessPaymentsFailsOnMalformedResult(t *testing.T) {
 }
 
 func TestProcessPaymentsAuditsEachPayment(t *testing.T) {
-	repo := &auditRepo{payments: json.RawMessage(`{"pagos":[{"id":"` + testPayment + `","importe":"10.00"}]}`)}
+	repo := &auditRepo{payments: json.RawMessage(`{"pagos":[{"id":"` + testPayment + `","importe":"10.00"}]}`), classes: map[string]string{"debito": "otro"}}
 	in := []PaymentInput{{ID: testPayment, Medium: "debito", Amount: "10.00"}}
 	out, e := operation(repo, "cajero").ProcessPayments(context.Background(), testOrder, "", 1, in, false)
 	if e != nil {
