@@ -42,7 +42,7 @@ func TestProcessPaymentsCashValidationWithFourDecimalsAndTip(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cash := tc.cash
-			repo := &auditRepo{payments: json.RawMessage(`{"pagos":[{"id":"` + testPayment + `","importe":"` + tc.amount + `"}]}`)}
+			repo := &auditRepo{classes: map[string]string{"efectivo": "efectivo", customCashMedium: "efectivo"}, payments: json.RawMessage(`{"pagos":[{"id":"` + testPayment + `","importe":"` + tc.amount + `"}]}`)}
 			in := []PaymentInput{{
 				ID:           testPayment,
 				Medium:       tc.medium,
