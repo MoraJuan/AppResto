@@ -76,7 +76,7 @@ export type FinancialAuditEntry = { id: string; fecha: string; accion: string; e
 export type FinancialSaleAccount = AccountState & { confirmada_en: string | null; cerrada_en: string | null }
 export type FinancialSaleDetail = { pedido: Order; cuenta: FinancialSaleAccount | null; pagos: FinancialPaymentCore[]; comandas: FinancialKitchenTicket[]; auditoria: FinancialAuditEntry[] }
 export type CashSessionSummary = { id: string; caja_id: string; caja_nombre: string; abierta_en: string; cerrada_en: string | null; saldo_inicial: string; esperado: string; declarado: string | null; diferencia: string | null; estado: string; version: number }
-export type CashMovement = { id: string; pago_id?: string | null; pedido_id?: string | null; pedido_numero?: number | null; origen?: 'pago' | 'manual'; origen_tipo?: string; fecha: string; medio?: PaymentMethod; medio_id?: string; medio_nombre_snapshot?: string | null; medio_clase_snapshot?: 'efectivo' | 'otro' | null; importe: string; registrado_por_id: string; tipo_pago?: string; tipo?: 'ingreso' | 'egreso' | 'pago'; motivo?: string | null; referencia?: string | null }
+export type CashMovement = { id: string; pago_id?: string | null; pedido_id?: string | null; pedido_numero?: number | null; origen?: 'pago' | 'manual' | 'gasto'; origen_tipo?: string; fecha: string; medio?: PaymentMethod; medio_id?: string; medio_nombre_snapshot?: string | null; medio_clase_snapshot?: 'efectivo' | 'otro' | null; importe: string; registrado_por_id: string; tipo_pago?: string; tipo?: 'ingreso' | 'egreso' | 'pago'; motivo?: string | null; referencia?: string | null }
 export type CashSessionDetail = {
   sesion: { id: string; caja_id: string; caja_nombre: string; abierta_por_id: string; cerrada_por_id: string | null; abierta_en: string; cerrada_en: string | null; saldo_inicial: string; efectivo_declarado: string | null; dia_operativo: string; version: number }
   esperado: string
@@ -89,3 +89,26 @@ export type CashSessionDetail = {
   page: number
   page_size: number
 }
+export type ExpenseCategory = { codigo: string; nombre: string }
+export type ExpenseState = 'vigente' | 'revertido'
+export type Expense = {
+  id: string
+  concepto: string
+  categoria: string
+  importe: string
+  medio_id: string
+  medio_nombre_snapshot: string
+  medio_clase_snapshot: 'efectivo' | 'otro'
+  registrado_por_id: string
+  responsable_nombre?: string | null
+  fecha: string
+  dia_operativo: string
+  sesion_caja_id: string
+  movimiento_id: string
+  estado: ExpenseState
+  reversion: { movimiento_id: string; fecha: string; motivo: string; registrado_por_id: string; sesion_caja_id: string } | null
+  version_sesion?: number
+}
+export type ExpenseTotals = { total: string; cantidad: number; por_categoria: Array<{ categoria: string; total: string; cantidad: number }> }
+export type ExpensePage = { items: Expense[]; siguiente_cursor: string | null; totales: ExpenseTotals }
+export type ExpenseFilters = { categoria?: string; sesion_id?: string; estado?: ExpenseState | ''; desde?: string; hasta?: string; limite?: number }
