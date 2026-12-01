@@ -1466,6 +1466,69 @@ paths:
       operationId: obtenerSesionCaja
       summary: Conciliación, medios y movimientos vinculados a pago y pedido
       responses: {'200': {description: Detalle con valores monetarios como strings, content: {application/json: {schema: {$ref: '#/components/schemas/SesionCajaHistorica'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/gastos/categorias:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarCategoriasGasto
+      summary: Lista controlada de categorías de gasto (propietario, encargado o cajero)
+      responses:
+        '200':
+          description: Categorías en el orden en que se muestran
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {type: object, required: [codigo, nombre], properties: {codigo: {type: string}, nombre: {type: string}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/gastos:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}]
+    get:
+      operationId: listarGastos
+      summary: Gastos por cursor, del más reciente al más antiguo, con totales por categoría
+      description: Los totales suman los gastos vigentes que cumplen categoría, sesión y rango de días operativos; ignoran el cursor y el filtro de estado.
+      parameters:
+      - {in: query, name: categoria, schema: {type: string, enum: [insumos, sueldos, servicios, alquiler, impuestos, mantenimiento, limpieza, otros]}}
+      - {in: query, name: sesion_id, description: Sesión de caja donde se registró el gasto, schema: {type: string, format: uuid}}
+      - {in: query, name: estado, schema: {type: string, enum: [vigente, revertido]}}
+      - {in: query, name: desde, description: Día operativo inicial (inclusive), schema: {type: string, format: date}}
+      - {in: query, name: hasta, description: Día operativo final (inclusive), schema: {type: string, format: date}}
+      - {in: query, name: limite, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      - {in: query, name: cursor, description: Valor opaco de siguiente_cursor, schema: {type: string}}
+      responses:
+        '200': {description: Página de gastos, content: {application/json: {schema: {$ref: '#/components/schemas/GastoPagina'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: registrarGasto
+      summary: Registra un gasto pagado y su movimiento negativo en la sesión de caja abierta
+      description: Un gasto en un medio de clase efectivo baja el efectivo esperado de la sesión. El importe se redondea a dos decimales (mitad hacia arriba) y la versión de la sesión se incrementa.
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/GastoNuevo'}}}}
+      responses:
+        '201': {description: Gasto registrado, content: {application/json: {schema: {$ref: '#/components/schemas/Gasto'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/comercios/{comercio_id}/sucursales/{sucursal_id}/gastos/{id}/revertir:
+    parameters: [{$ref: '#/components/parameters/ComercioID'}, {$ref: '#/components/parameters/SucursalID'}, {in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: revertirGasto
+      summary: Compensa un gasto con un movimiento positivo en la sesión de caja abierta
+      description: El gasto no se modifica; la compensación referencia el movimiento original, exige motivo, se audita y solo puede hacerse una vez. Sin una caja abierta responde 409.
+      parameters: [{$ref: '#/components/parameters/Origin'}, {$ref: '#/components/parameters/CSRF'}, {$ref: '#/components/parameters/OrderIdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [motivo], properties: {motivo: {type: string, minLength: 3, maxLength: 240}}}}}}
+      responses:
+        '200': {description: Gasto revertido, content: {application/json: {schema: {$ref: '#/components/schemas/Gasto'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
 components:
   securitySchemes:
     platformCookie:
@@ -1775,10 +1838,65 @@ components:
               nombre: {type: string}
               clase: {type: string, enum: [efectivo, otro]}
               total: {type: string}
-        movimientos: {type: array, items: {type: object, additionalProperties: true}}
+        movimientos: {type: array, description: 'Cada movimiento trae origen pago, manual o gasto; los de gasto llevan el concepto o el motivo de la reversión en motivo.', items: {type: object, additionalProperties: true}}
         movimientos_total: {type: integer, minimum: 0}
         page: {type: integer, minimum: 1}
         page_size: {type: integer, minimum: 1, maximum: 100}
+    GastoNuevo:
+      type: object
+      additionalProperties: false
+      required: [sesion_id, version_esperada, concepto, categoria, medio_id, importe]
+      properties:
+        sesion_id: {type: string, format: uuid}
+        version_esperada: {type: integer, format: int64, minimum: 1}
+        concepto: {type: string, minLength: 1, maxLength: 160}
+        categoria: {type: string, enum: [insumos, sueldos, servicios, alquiler, impuestos, mantenimiento, limpieza, otros]}
+        medio_id: {type: string, format: uuid}
+        importe: {type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$', description: Decimal positivo; se guarda redondeado a dos decimales}
+    Gasto:
+      type: object
+      required: [id, concepto, categoria, importe, medio_id, medio_nombre_snapshot, medio_clase_snapshot, registrado_por_id, fecha, dia_operativo, sesion_caja_id, movimiento_id, estado, reversion]
+      properties:
+        id: {type: string, format: uuid}
+        concepto: {type: string}
+        categoria: {type: string}
+        importe: {type: string, description: Importe positivo con dos decimales}
+        medio_id: {type: string, format: uuid}
+        medio_nombre_snapshot: {type: string}
+        medio_clase_snapshot: {type: string, enum: [efectivo, otro]}
+        registrado_por_id: {type: string, format: uuid}
+        responsable_nombre: {type: string, nullable: true}
+        fecha: {type: string, format: date-time}
+        dia_operativo: {type: string, format: date}
+        sesion_caja_id: {type: string, format: uuid, description: Sesión donde se registró el gasto}
+        movimiento_id: {type: string, format: uuid}
+        estado: {type: string, enum: [vigente, revertido]}
+        reversion:
+          type: object
+          nullable: true
+          required: [movimiento_id, fecha, motivo, registrado_por_id, sesion_caja_id]
+          properties:
+            movimiento_id: {type: string, format: uuid}
+            fecha: {type: string, format: date-time}
+            motivo: {type: string}
+            registrado_por_id: {type: string, format: uuid}
+            sesion_caja_id: {type: string, format: uuid, description: Sesión abierta que recibió la compensación}
+        version_sesion: {type: integer, format: int64, description: Nueva versión de la sesión afectada; solo en respuestas de registro y reversión}
+    GastoPagina:
+      type: object
+      required: [items, siguiente_cursor, totales]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Gasto'}}
+        siguiente_cursor: {type: string, nullable: true}
+        totales:
+          type: object
+          required: [total, cantidad, por_categoria]
+          properties:
+            total: {type: string}
+            cantidad: {type: integer, minimum: 0}
+            por_categoria:
+              type: array
+              items: {type: object, required: [categoria, total, cantidad], properties: {categoria: {type: string}, total: {type: string}, cantidad: {type: integer, minimum: 1}}}
     PlatformSession:
       type: object
       additionalProperties: false

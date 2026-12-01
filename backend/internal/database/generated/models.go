@@ -210,6 +210,22 @@ type FavoritoProducto struct {
 	CreadoEn   pgtype.Timestamptz
 }
 
+type Gasto struct {
+	ID                  pgtype.UUID
+	ComercioID          pgtype.UUID
+	SucursalID          pgtype.UUID
+	Concepto            string
+	Categoria           string
+	Importe             pgtype.Numeric
+	Medio               string
+	MedioPagoID         pgtype.UUID
+	MedioNombreSnapshot string
+	MedioClaseSnapshot  string
+	RegistradoPorID     pgtype.UUID
+	Fecha               pgtype.Timestamptz
+	DiaOperativo        pgtype.Date
+}
+
 type GrupoModificador struct {
 	ID             pgtype.UUID
 	ComercioID     pgtype.UUID
@@ -357,6 +373,8 @@ type MovimientoDinero struct {
 	MedioPagoID         pgtype.UUID
 	MedioNombreSnapshot string
 	MedioClaseSnapshot  string
+	GastoID             pgtype.UUID
+	ReversionDeID       pgtype.UUID
 }
 
 type MovimientoStock struct {

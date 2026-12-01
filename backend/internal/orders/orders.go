@@ -20,6 +20,7 @@ type Repository interface {
 	organization.AuthorizationRepository
 	organization.AuditRepository
 	idempotency.Store
+	ExpenseRepository
 	BranchActive(context.Context, string, string) (bool, error)
 	Tables(context.Context, string, string) (json.RawMessage, error)
 	Salons(context.Context, string, string) (json.RawMessage, error)

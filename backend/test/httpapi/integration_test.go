@@ -661,6 +661,7 @@ func TestIntegration(t *testing.T) {
 	t.Run("catalog", func(t *testing.T) { testCatalog(t, ap, pool) })
 	t.Run("orders", func(t *testing.T) { testOrders(t, h, ap) })
 	t.Run("inventory and parties", func(t *testing.T) { testInventoryParties(t, h, ap) })
+	t.Run("expenses", func(t *testing.T) { testExpenses(t, h, ap) })
 	// This is the explicitly disposable postgres-test database. Empty fixtures
 	// before goose reset so history-preserving migration guards can stay strict.
 	clearTestFixtures(t, ap)
