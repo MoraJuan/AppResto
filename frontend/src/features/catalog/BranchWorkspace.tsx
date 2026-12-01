@@ -9,6 +9,7 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { Breadcrumbs, WorkspaceSidebar } from '../../shared/ui/WorkspaceNavigation'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
+import { formatUnitPrice, normalizeMoneyInput } from '../../shared/money'
 import { invalidateBranchResources } from '../service/useBranchRefresh'
 import { serviceApi } from '../service/api'
 
@@ -75,7 +76,7 @@ function Workspace({ commerce, branchId }: { commerce: CommerceAccess; branchId:
        <div className="catalog-product-heading"><div><span className="eyebrow">{data.categorias.find(c => c.id === p.categoria_id)?.nombre}</span><h2>{p.nombre}</h2></div><span className="badge">{p.activo ? p.tipo === 'elaborado' ? 'Elaborado' : p.tipo === 'combo' ? 'Combo' : 'Reventa' : 'Inactivo'}</span></div>
        {p.descripcion && <p className="muted">{p.descripcion}</p>}
        <div className="catalog-column-labels"><span>Presentaciones</span><span>Precio y disponibilidad · {data.sucursal.nombre}</span></div><div className="catalog-variants">{p.variantes.map(v => <div className="catalog-variant" key={v.id}>
-        <div><strong>{v.nombre}{!v.activo ? ' · Inactiva' : ''}</strong><span className="small muted">{v.unidad}{v.sku ? ` · ${v.sku}` : ''}</span></div><div className="catalog-offer"><strong>{offerFor(v.id) ? `${commerce.moneda} ${offerFor(v.id)!.precio}` : '—'}</strong><span className={`catalog-status ${statusFor(v.id)}`}>{statusLabel(v.id)}</span></div>
+        <div><strong>{v.nombre}{!v.activo ? ' · Inactiva' : ''}</strong><span className="small muted">{v.unidad}{v.sku ? ` · ${v.sku}` : ''}</span></div><div className="catalog-offer"><strong>{offerFor(v.id) ? formatUnitPrice(commerce.moneda, offerFor(v.id)!.precio) : '—'}</strong><span className={`catalog-status ${statusFor(v.id)}`}>{statusLabel(v.id)}</span></div>
         {canManage && <div className="catalog-actions"><button className="button secondary" aria-label={`Precio y disponibilidad de ${p.nombre} ${v.nombre}`} onClick={() => open({ kind: 'offer', product: p, variant: v })}>Precio y disponibilidad</button><button className="button secondary" aria-label={`Editar presentación ${p.nombre} ${v.nombre}`} onClick={() => open({ kind: 'variant', product: p, value: v })}>Editar presentación</button></div>}
        </div>)}</div>
        <ProductModifierConfig groups={(data.grupos_modificadores ?? []).filter(group => group.producto_id === p.id)} />
@@ -191,7 +192,7 @@ function CatalogForm({ editor, data, commerceId, branchId, onClose, onSaved }: {
    if (editor.kind === 'category') { path = `categorias${value ? `/${value.id}` : ''}`; body = { nombre: name, orden: Number(order), activo: active, categoria_padre_id: parentCategory || null } }
    else if (editor.kind === 'product') { path = `productos${value ? `/${value.id}` : ''}`; body = { nombre: name, categoria_id: category, descripcion: description.trim() || null, tipo: type, activo: active } }
    else if (editor.kind === 'variant') { path = value ? `variantes/${value.id}` : `productos/${editor.product.id}/variantes`; body = { nombre: name, sku: sku.trim() || null, unidad: unit, activo: active } }
-   else { path = `sucursales/${branchId}/ofertas/${editor.variant.id}`; method = 'PUT'; body = { precio: price.replace(',', '.'), disponible: available } }
+   else { path = `sucursales/${branchId}/ofertas/${editor.variant.id}`; method = 'PUT'; body = { precio: normalizeMoneyInput(price), disponible: available } }
    const fingerprint = JSON.stringify([commerceId, path, method, body])
    if (!pendingMutation.current || pendingMutation.current.fingerprint !== fingerprint) pendingMutation.current = { fingerprint, key: crypto.randomUUID(), serializedBody: JSON.stringify(body) }
    const pending = pendingMutation.current

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"app-resto/backend/internal/apperror"
+	"app-resto/backend/internal/money"
 	"app-resto/backend/internal/organization"
 	"app-resto/backend/internal/security"
 )
@@ -396,10 +397,9 @@ func (o *Operation) SaveVariant(ctx context.Context, id, product string, patch m
 	return after, o.audit(ctx, "variante_producto", id, "", before, after)
 }
 
-var pricePattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$`)
-
 func ValidPrice(s string) bool {
-	return pricePattern.MatchString(s) && strings.Trim(strings.ReplaceAll(s, ".", ""), "0") != ""
+	_, err := money.ParsePositive(s)
+	return err == nil
 }
 func (o *Operation) SaveOffer(ctx context.Context, branch, variant string, in Offer) (json.RawMessage, error) {
 	if !security.ValidID(variant) || !ValidPrice(in.Precio) {

@@ -10,6 +10,14 @@ func TestPurchaseMoneyUsesExactDecimalArithmetic(t *testing.T) {
 	if got != "0.4000" {
 		t.Fatalf("MoneyTotal()=%s", got)
 	}
+	// Half-up rounding at scale 4 matches PostgreSQL round(cantidad*costo_unitario, 4).
+	halfUp, err := MoneyTotal([]PurchaseLine{{Quantity: "0.5", UnitCost: "0.0001"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if halfUp != "0.0001" {
+		t.Fatalf("MoneyTotal(half-up)=%s, want 0.0001", halfUp)
+	}
 }
 
 func TestPurchaseDecimalValidation(t *testing.T) {
