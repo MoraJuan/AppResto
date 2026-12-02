@@ -284,6 +284,19 @@ func (r *Repository) ProcessPayments(ctx context.Context, c, b, pedido, account,
 	}
 	return v, nil
 }
+func (r *Repository) RefundPayment(ctx context.Context, c, b, original, refund, medium, actor, amount, reason string) (json.RawMessage, error) {
+	v, e := r.q.RegistrarReembolso(ctx, db.RegistrarReembolsoParams{ComercioID: id(c), SucursalID: id(b), PagoOriginalID: id(original), MedioID: id(medium), ID: id(refund), ActorID: id(actor), Importe: amount, Motivo: reason})
+	if e != nil {
+		// validar_reembolso_pago locks the original payment: a refund committed
+		// concurrently can leave less to refund than the service read.
+		var pgErr *pgconn.PgError
+		if errors.As(e, &pgErr) && pgErr.Code == "23514" && pgErr.Message == "refund exceeds original payment" {
+			return nil, apperror.New(apperror.Conflict, "El reembolso supera lo que queda del pago")
+		}
+		return nil, conflictOnMissing(e, "No hay una caja abierta para registrar el reembolso")
+	}
+	return v, nil
+}
 func (r *Repository) Table(ctx context.Context, c, b, key string) (json.RawMessage, error) {
 	v, e := r.q.ObtenerMesa(ctx, db.ObtenerMesaParams{ComercioID: id(c), SucursalID: id(b), ID: id(key)})
 	return v, database.ApplicationError(e)

@@ -54,10 +54,37 @@ WITH suc AS (SELECT zona_horaria FROM sucursal WHERE comercio_id=sqlc.arg(comerc
 SELECT jsonb_build_object('items',coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',id,'pedido_id',pedido_id,'cuenta_id',cuenta_id,'fecha',fecha,'medio',medio,'medio_id',medio_pago_id,'medio_nombre_snapshot',medio_nombre_snapshot,'medio_clase_snapshot',medio_clase_snapshot,'importe',importe::text,'registrado_por_id',registrado_por_id,'responsable_nombre',responsable_nombre,'caja_id',caja_id,'sesion_caja_id',sesion_caja_id,'caja_nombre',caja_nombre,'tipo',tipo,'estado',CASE WHEN tipo='cobro' THEN 'cobrado' ELSE 'reembolso' END,'referencia',referencia,'pedido_numero',pedido_numero,'nombre_contacto',nombre_contacto)) ORDER BY fecha DESC,id DESC) FROM (SELECT * FROM base ORDER BY fecha DESC,id DESC LIMIT sqlc.arg(page_size)::int OFFSET ((sqlc.arg(page)::int-1)*sqlc.arg(page_size)::int)) base),'[]'::jsonb),'total',(SELECT count(*) FROM base),'page',sqlc.arg(page)::int,'page_size',sqlc.arg(page_size)::int);
 
 -- name: PagoDetalle :one
-SELECT jsonb_strip_nulls(jsonb_build_object('id',pa.id,'pedido_id',c.pedido_id,'cuenta_id',pa.cuenta_id,'fecha',pa.fecha,'medio',pa.medio,'medio_id',pa.medio_pago_id,'medio_nombre_snapshot',pa.medio_nombre_snapshot,'medio_clase_snapshot',pa.medio_clase_snapshot,'importe',pa.importe::text,'propina',(SELECT pp.importe::text FROM propina_pago pp WHERE pp.comercio_id=pa.comercio_id AND pp.sucursal_id=pa.sucursal_id AND pp.pago_id=pa.id),'registrado_por_id',pa.registrado_por_id,'responsable_nombre',u.nombre,'caja_id',ca.id,'sesion_caja_id',ss.id,'caja_nombre',ca.nombre,'tipo',pa.tipo,'estado',CASE WHEN pa.tipo='cobro' THEN 'cobrado' ELSE 'reembolso' END,'referencia',pa.referencia,'pago_original_id',pa.pago_original_id,'motivo',pa.motivo,'efectivo_recibido',pa.efectivo_recibido::text,'vuelto',pa.vuelto::text,'pedido_numero',(SELECT p.numero FROM pedido p WHERE p.comercio_id=c.comercio_id AND p.sucursal_id=c.sucursal_id AND p.id=c.pedido_id),'nombre_contacto',(SELECT p.nombre_contacto FROM pedido p WHERE p.comercio_id=c.comercio_id AND p.sucursal_id=c.sucursal_id AND p.id=c.pedido_id)))
+SELECT jsonb_strip_nulls(jsonb_build_object('id',pa.id,'pedido_id',c.pedido_id,'cuenta_id',pa.cuenta_id,'fecha',pa.fecha,'medio',pa.medio,'medio_id',pa.medio_pago_id,'medio_nombre_snapshot',pa.medio_nombre_snapshot,'medio_clase_snapshot',pa.medio_clase_snapshot,'importe',pa.importe::text,'propina',(SELECT pp.importe::text FROM propina_pago pp WHERE pp.comercio_id=pa.comercio_id AND pp.sucursal_id=pa.sucursal_id AND pp.pago_id=pa.id),'registrado_por_id',pa.registrado_por_id,'responsable_nombre',u.nombre,'caja_id',ca.id,'sesion_caja_id',ss.id,'caja_nombre',ca.nombre,'tipo',pa.tipo,'estado',CASE WHEN pa.tipo='cobro' THEN 'cobrado' ELSE 'reembolso' END,'referencia',pa.referencia,'pago_original_id',pa.pago_original_id,'motivo',pa.motivo,'efectivo_recibido',pa.efectivo_recibido::text,'vuelto',pa.vuelto::text,'pedido_numero',(SELECT p.numero FROM pedido p WHERE p.comercio_id=c.comercio_id AND p.sucursal_id=c.sucursal_id AND p.id=c.pedido_id),'nombre_contacto',(SELECT p.nombre_contacto FROM pedido p WHERE p.comercio_id=c.comercio_id AND p.sucursal_id=c.sucursal_id AND p.id=c.pedido_id),
+ 'reembolsado',CASE WHEN pa.tipo='cobro' THEN coalesce((SELECT sum(r.importe) FROM pago r WHERE r.comercio_id=pa.comercio_id AND r.sucursal_id=pa.sucursal_id AND r.pago_original_id=pa.id AND r.tipo='reembolso'),0)::numeric(19,2)::text END,
+ 'reembolsable',CASE WHEN pa.tipo='cobro' THEN (pa.importe-coalesce((SELECT sum(r.importe) FROM pago r WHERE r.comercio_id=pa.comercio_id AND r.sucursal_id=pa.sucursal_id AND r.pago_original_id=pa.id AND r.tipo='reembolso'),0))::numeric(19,2)::text END,
+ 'reembolsos',CASE WHEN pa.tipo='cobro' THEN coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'fecha',r.fecha,'importe',r.importe::text,'motivo',r.motivo,'medio_id',r.medio_pago_id,'medio_nombre_snapshot',r.medio_nombre_snapshot,'medio_clase_snapshot',r.medio_clase_snapshot,'registrado_por_id',r.registrado_por_id) ORDER BY r.fecha,r.id) FROM pago r WHERE r.comercio_id=pa.comercio_id AND r.sucursal_id=pa.sucursal_id AND r.pago_original_id=pa.id AND r.tipo='reembolso'),'[]'::jsonb) END))
 FROM pago pa JOIN cuenta_venta c ON c.comercio_id=pa.comercio_id AND c.sucursal_id=pa.sucursal_id AND c.id=pa.cuenta_id
 JOIN sesion_caja ss ON ss.comercio_id=pa.comercio_id AND ss.sucursal_id=pa.sucursal_id AND ss.id=pa.sesion_caja_id JOIN caja ca ON ca.comercio_id=ss.comercio_id AND ca.sucursal_id=ss.sucursal_id AND ca.id=ss.caja_id LEFT JOIN miembro_comercio mc ON mc.comercio_id=pa.comercio_id AND mc.id=pa.registrado_por_id LEFT JOIN usuario u ON u.id=mc.usuario_id
 WHERE pa.comercio_id=sqlc.arg(comercio_id)::uuid AND pa.sucursal_id=sqlc.arg(sucursal_id)::uuid AND pa.id=sqlc.arg(pago_id)::uuid;
+
+-- name: RegistrarReembolso :one
+WITH original AS (
+ SELECT pa.id,pa.comercio_id,pa.sucursal_id,pa.cuenta_id FROM pago pa
+ WHERE pa.comercio_id=sqlc.arg(comercio_id)::uuid AND pa.sucursal_id=sqlc.arg(sucursal_id)::uuid AND pa.id=sqlc.arg(pago_original_id)::uuid AND pa.tipo='cobro'
+), sesion AS (
+ SELECT ss.id FROM sesion_caja ss WHERE ss.comercio_id=sqlc.arg(comercio_id)::uuid AND ss.sucursal_id=sqlc.arg(sucursal_id)::uuid AND ss.cerrada_en IS NULL ORDER BY ss.abierta_en DESC LIMIT 1 FOR UPDATE
+), medio AS (
+ SELECT m.id,m.codigo,m.nombre,m.clase FROM medio_pago m WHERE m.comercio_id=sqlc.arg(comercio_id)::uuid AND m.id=sqlc.arg(medio_id)::uuid AND m.activo
+), inserted AS (
+ INSERT INTO pago(id,comercio_id,sucursal_id,cuenta_id,sesion_caja_id,registrado_por_id,tipo,pago_original_id,medio,medio_pago_id,medio_nombre_snapshot,medio_clase_snapshot,importe,motivo,dia_operativo)
+ SELECT sqlc.arg(id)::uuid,o.comercio_id,o.sucursal_id,o.cuenta_id,s.id,sqlc.arg(actor_id)::uuid,'reembolso',o.id,m.codigo,m.id,m.nombre,m.clase,sqlc.arg(importe)::text::numeric,sqlc.arg(motivo)::text,
+  CASE WHEN (now() AT TIME ZONE su.zona_horaria)::time<su.corte_dia_operativo THEN (now() AT TIME ZONE su.zona_horaria)::date-1 ELSE (now() AT TIME ZONE su.zona_horaria)::date END
+ FROM original o CROSS JOIN sesion s CROSS JOIN medio m JOIN sucursal su ON su.comercio_id=o.comercio_id AND su.id=o.sucursal_id
+ WHERE sqlc.arg(importe)::text::numeric>0
+ RETURNING id,comercio_id,sucursal_id,cuenta_id,sesion_caja_id,medio,medio_pago_id,medio_nombre_snapshot,medio_clase_snapshot,importe,dia_operativo
+), moved AS (
+ INSERT INTO movimiento_dinero(id,comercio_id,sucursal_id,sesion_caja_id,pago_id,medio,medio_pago_id,medio_nombre_snapshot,medio_clase_snapshot,importe_firmado,registrado_por_id,dia_operativo)
+ SELECT gen_random_uuid(),i.comercio_id,i.sucursal_id,i.sesion_caja_id,i.id,i.medio,i.medio_pago_id,i.medio_nombre_snapshot,i.medio_clase_snapshot,-i.importe,sqlc.arg(actor_id)::uuid,i.dia_operativo FROM inserted i
+ RETURNING id
+), bumped AS (
+ UPDATE cuenta_venta c SET version=c.version+1 FROM inserted i WHERE c.comercio_id=i.comercio_id AND c.sucursal_id=i.sucursal_id AND c.id=i.cuenta_id RETURNING c.id
+)
+SELECT jsonb_build_object('id',i.id,'sesion_caja_id',i.sesion_caja_id,'importe',i.importe::text,'movimiento_id',(SELECT mv.id FROM moved mv),'cuenta_id',(SELECT b.id FROM bumped b)) FROM inserted i;
 
 -- name: MediosPago :one
 SELECT jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object('id',id,'nombre',nombre,'clase',clase,'activo',activo,'integrado',integrado,'editable',NOT integrado,'version',version) ORDER BY integrado DESC,nombre,id),'[]'::jsonb),'total',count(*),'page',1,'page_size',count(*))
