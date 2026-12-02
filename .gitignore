@@ -45,3 +45,6 @@ Desktop.ini
 
 # Credenciales locales de acceso
 /Docs/README_USUARIOS.md
+
+# Estado local de Claude Code (worktrees de agentes, ajustes locales)
+/.claude/
