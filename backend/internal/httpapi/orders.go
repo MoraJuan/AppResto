@@ -29,6 +29,7 @@ func (s *business) orderRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET "+base+"/ventas/{id}", s.orderProtected(false, s.getSale))
 	m.HandleFunc("GET "+base+"/pagos", s.orderProtected(false, s.listPayments))
 	m.HandleFunc("GET "+base+"/pagos/{id}", s.orderProtected(false, s.getPayment))
+	m.HandleFunc("POST "+base+"/pagos/{id}/reembolsos", s.orderProtected(true, s.refundPayment))
 	m.HandleFunc("PATCH "+base+"/pedidos/{id}", s.orderProtected(true, s.patchOrder))
 	m.HandleFunc("POST "+base+"/pedidos/{id}/items", s.orderProtected(true, s.addItem))
 	m.HandleFunc("PATCH "+base+"/pedidos/{id}/items/{item_id}", s.orderProtected(true, s.patchItem))
@@ -428,6 +429,16 @@ func (s *business) processPayments(ctx context.Context, o *orders.Operation, _ s
 	return executeRequiredIdempotent(ctx, w, r, o, func() (any, int, error) {
 		v, x := o.ProcessPayments(ctx, r.PathValue("id"), r.PathValue("cuenta_id"), q.Version, q.Payments, q.Close)
 		return json.RawMessage(v), 200, x
+	})
+}
+func (s *business) refundPayment(ctx context.Context, o *orders.Operation, _ scope, w http.ResponseWriter, r *http.Request) (any, int, error) {
+	var q orders.RefundInput
+	if e := decode(w, r, &q); e != nil {
+		return nil, 0, e
+	}
+	return executeRequiredIdempotent(ctx, w, r, o, func() (any, int, error) {
+		v, x := o.RefundPayment(ctx, r.PathValue("id"), q)
+		return json.RawMessage(v), http.StatusCreated, x
 	})
 }
 func (s *business) listOrders(ctx context.Context, o *orders.Operation, _ scope, _ http.ResponseWriter, r *http.Request) (any, int, error) {

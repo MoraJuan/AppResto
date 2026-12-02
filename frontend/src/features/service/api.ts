@@ -1,5 +1,5 @@
 import { idempotentDelete, idempotentPatch, idempotentPut, idempotentRequest, request } from '../../shared/api/client'
-import type { AccountResult, CashBox, CashSession, CashSessionDetail, CashSessionSummary, Expense, ExpenseCategory, ExpenseFilters, ExpensePage, FinancialPaymentDetail, FinancialPaymentList, FinancialSale, FinancialSaleDetail, KitchenSector, KitchenTicket, Order, OrderInput, PageResult, PaymentMethod, PaymentMethodOption, PaymentResult, Salon, Table } from './types'
+import type { AccountResult, CashBox, CashSession, CashSessionDetail, CashSessionSummary, Expense, ExpenseCategory, ExpenseFilters, ExpensePage, FinancialPaymentDetail, FinancialPaymentList, FinancialSale, FinancialSaleDetail, KitchenSector, KitchenTicket, Order, OrderInput, PageResult, PaymentMethod, PaymentMethodOption, PaymentResult, RefundResult, Salon, Table } from './types'
 
 const path = (commerceId: string, branchId: string) => `/comercios/${encodeURIComponent(commerceId)}/sucursales/${encodeURIComponent(branchId)}`
 export type FinancialFilters = { q?: string; estado?: string; canal?: string; medio?: string; medio_id?: string; desde?: string; hasta?: string; page?: number; page_size?: number }
@@ -28,6 +28,7 @@ export const serviceApi = {
   financialSale: (commerceId: string, branchId: string, saleId: string, signal: AbortSignal) => request<FinancialSaleDetail>(`${path(commerceId, branchId)}/ventas/${encodeURIComponent(saleId)}`, { signal }),
   financialPayments: (commerceId: string, branchId: string, filters: FinancialFilters, signal: AbortSignal) => request<PageResult<FinancialPaymentList>>(`${path(commerceId, branchId)}/pagos${query(filters)}`, { signal }),
   financialPayment: (commerceId: string, branchId: string, paymentId: string, signal: AbortSignal) => request<FinancialPaymentDetail>(`${path(commerceId, branchId)}/pagos/${encodeURIComponent(paymentId)}`, { signal }),
+  refundPayment: (commerceId: string, branchId: string, paymentId: string, body: { importe: string; motivo: string; medio_id?: string }) => idempotentRequest<RefundResult>(`pago:${paymentId}:reembolso`, `${path(commerceId, branchId)}/pagos/${encodeURIComponent(paymentId)}/reembolsos`, body),
   cashSessions: (commerceId: string, branchId: string, filters: Pick<FinancialFilters, 'page' | 'page_size' | 'desde' | 'hasta'>, signal: AbortSignal) => request<PageResult<CashSessionSummary>>(`${path(commerceId, branchId)}/caja/sesiones${query(filters)}`, { signal }),
   cashSession: (commerceId: string, branchId: string, sessionId: string, filters: Pick<FinancialFilters, 'page' | 'page_size'>, signal: AbortSignal) => request<CashSessionDetail>(`${path(commerceId, branchId)}/caja/sesiones/${encodeURIComponent(sessionId)}${query(filters)}`, { signal }),
   order: (commerceId: string, branchId: string, orderId: string, signal: AbortSignal) => request<Order>(`${path(commerceId, branchId)}/pedidos/${encodeURIComponent(orderId)}`, { signal }),

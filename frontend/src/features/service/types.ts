@@ -65,12 +65,18 @@ export type FinancialPaymentCore = {
   referencia?: string | null
 }
 export type FinancialPaymentList = FinancialPaymentCore & { pedido_numero: number; nombre_contacto: string | null }
+export type PaymentRefund = { id: string; fecha: string; importe: string; motivo: string; medio_id: string; medio_nombre_snapshot: string; medio_clase_snapshot: 'efectivo' | 'otro'; registrado_por_id: string }
 export type FinancialPaymentDetail = FinancialPaymentCore & {
   pago_original_id?: string | null
   motivo?: string | null
   efectivo_recibido?: string | null
   vuelto?: string | null
+  /** Only on payments (tipo cobro): refunded so far, what remains, and each refund. */
+  reembolsado?: string
+  reembolsable?: string
+  reembolsos?: PaymentRefund[]
 }
+export type RefundResult = { reembolso: FinancialPaymentDetail; pago: FinancialPaymentDetail }
 export type FinancialKitchenTicket = { id: string; numero: number; ronda_id: string; creada_en: string; items: Array<Pick<OrderItem, 'id' | 'descripcion_snapshot' | 'cantidad' | 'estado_cocina'>> }
 export type FinancialAuditEntry = { id: string; fecha: string; accion: string; entidad: string; entidad_id: string; actor_id: string; antes: unknown; despues: unknown; motivo: string | null }
 export type FinancialSaleAccount = AccountState & { confirmada_en: string | null; cerrada_en: string | null }

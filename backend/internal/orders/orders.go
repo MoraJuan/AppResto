@@ -48,6 +48,9 @@ type Repository interface {
 	// PaymentMediumClass returns the class of an active payment medium of the
 	// commerce, by id or else by code, or "" when there is none.
 	PaymentMediumClass(context.Context, string, string, string) (string, error)
+	// RefundPayment records a refund of an original payment and its negative
+	// cash movement in the branch's open cash session.
+	RefundPayment(context.Context, string, string, string, string, string, string, string, string) (json.RawMessage, error)
 	Table(context.Context, string, string, string) (json.RawMessage, error)
 	CreateTable(context.Context, string, string, string, int, int, string, bool, *string, *string, int, int, int, int) (json.RawMessage, error)
 	UpdateTable(context.Context, string, string, string, *int, *int, *string, *bool, *string, *string, *int, *int, *int, *int) (json.RawMessage, error)
@@ -1160,6 +1163,97 @@ func (o *Operation) ProcessPayments(ctx context.Context, pedido, accountID strin
 		return nil, e
 	}
 	return json.Marshal(map[string]any{"pedido": after, "cuenta": summary, "pagos": registered})
+}
+
+// RefundInput is a refund of a recorded payment, total or partial.
+type RefundInput struct {
+	ID       string `json:"id"`
+	Amount   string `json:"importe"`
+	Reason   string `json:"motivo"`
+	MediumID string `json:"medio_id"`
+}
+
+// refundablePayment is the part of a payment detail a refund depends on.
+type refundablePayment struct {
+	Type       string `json:"tipo"`
+	MediumID   string `json:"medio_id"`
+	Refundable string `json:"reembolsable"`
+}
+
+// RefundPayment refunds up to what remains of a payment. Only the roles that
+// can cancel orders may refund. The medium defaults to the original one and
+// the refund leaves the open cash session as a negative movement.
+func (o *Operation) RefundPayment(ctx context.Context, paymentID string, in RefundInput) (json.RawMessage, error) {
+	if e := o.RequireTableAdmin(); e != nil {
+		return nil, e
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if !security.ValidID(paymentID) || in.ID != "" && !security.ValidID(in.ID) || in.MediumID != "" && !security.ValidID(in.MediumID) {
+		return nil, invalid("Pago, reembolso o medio de pago inválidos")
+	}
+	if len(reason) < 3 || len(reason) > 500 {
+		return nil, invalid("El motivo del reembolso es obligatorio (3 a 500 caracteres)")
+	}
+	parsed, err := money.ParsePositive(in.Amount)
+	if err != nil {
+		return nil, invalid("Importe de reembolso inválido")
+	}
+	// pago.importe has two decimals: round half-up before comparing and storing.
+	amount := parsed.Round(2)
+	if !amount.IsPositive() {
+		return nil, invalid("Importe de reembolso inválido")
+	}
+	id := strings.ToLower(in.ID)
+	if id == "" {
+		if id, err = security.NewID(); err != nil {
+			return nil, err
+		}
+	}
+	paymentID = strings.ToLower(paymentID)
+	before, e := o.repo.Payment(ctx, o.commerce, o.branch, paymentID)
+	if e != nil {
+		return nil, e
+	}
+	var original refundablePayment
+	if e = json.Unmarshal(before, &original); e != nil {
+		return nil, fmt.Errorf("decode refunded payment: %w", e)
+	}
+	if original.Type != "cobro" {
+		return nil, invalid("Solo se puede reembolsar un cobro")
+	}
+	remaining, err := money.Parse(original.Refundable)
+	if err != nil {
+		return nil, fmt.Errorf("decode refundable amount: %w", err)
+	}
+	if amount.Cmp(remaining) > 0 {
+		return nil, apperror.New(apperror.Conflict, "El reembolso supera lo que queda del pago ("+remaining.Format(2)+")")
+	}
+	medium := strings.ToLower(in.MediumID)
+	if medium == "" {
+		medium = original.MediumID
+	}
+	class, e := o.repo.PaymentMediumClass(ctx, o.commerce, medium, "")
+	if e != nil {
+		return nil, e
+	}
+	if class != "efectivo" && class != "otro" {
+		return nil, invalid("Medio de pago inexistente o inactivo")
+	}
+	if _, e = o.repo.RefundPayment(ctx, o.commerce, o.branch, paymentID, id, medium, o.actor.ID, amount.Format(2), reason); e != nil {
+		return nil, e
+	}
+	refund, e := o.repo.Payment(ctx, o.commerce, o.branch, id)
+	if e != nil {
+		return nil, e
+	}
+	after, e := o.repo.Payment(ctx, o.commerce, o.branch, paymentID)
+	if e != nil {
+		return nil, e
+	}
+	if e = o.audit(ctx, id, "pago.reembolsar", "pago", before, refund, reason); e != nil {
+		return nil, e
+	}
+	return json.Marshal(map[string]json.RawMessage{"reembolso": refund, "pago": after})
 }
 
 // confirmedCommandID reads the kitchen command created by a confirmed round.
