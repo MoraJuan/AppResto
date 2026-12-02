@@ -76,6 +76,18 @@ func (s *business) createMiembro(ctx context.Context, o *organization.Operation,
 	data, err := o.CreateMiembro(ctx, organization.CreateMember{Email: req.Email, Nombre: req.Nombre, Password: req.Password, Rol: req.Rol})
 	return data, 201, err
 }
+func (s *business) resetMiembroPassword(ctx context.Context, o *organization.Operation, sc scope, w http.ResponseWriter, r *http.Request) (any, int, error) {
+	id := r.PathValue("miembro_id")
+	if !security.ValidID(id) {
+		return nil, 0, invalid("miembro_id inválido")
+	}
+	var req passwordResetRequest
+	if err := decode(w, r, &req); err != nil {
+		return nil, 0, err
+	}
+	data, err := o.ResetMiembroPassword(ctx, id, req.Password)
+	return data, 200, err
+}
 func (s *business) patchMiembro(ctx context.Context, o *organization.Operation, sc scope, w http.ResponseWriter, r *http.Request) (any, int, error) {
 	id := r.PathValue("miembro_id")
 	if !security.ValidID(id) {

@@ -217,7 +217,7 @@ test('fichas y recepción conectan clientes, proveedores y stock sin registrar p
   await page.locator('form.party-edit').getByLabel('Nombre', { exact: true }).fill('Marta R.')
   await page.getByRole('button', { name: 'Guardar ficha' }).click()
   await expect(page.getByText('Ficha de cliente actualizada.')).toBeVisible()
-  expect(await page.getByText('Venta 52')).toBeVisible()
+  await expect(page.getByText('Venta 52')).toBeVisible()
 
   await page.getByRole('button', { name: 'Compras' }).click()
   await page.getByRole('button', { name: 'Nueva recepción' }).last().click()

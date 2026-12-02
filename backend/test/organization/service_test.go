@@ -23,6 +23,9 @@ type repoStub struct {
 	updateInput                    UpdateSucursalParams
 	audits                         []AuditParams
 	writes                         int
+	reset                          []byte
+	resetErr                       error
+	resetInput                     [2]string
 }
 
 func (r *repoStub) Actor(context.Context, ActorParams) (Actor, error) { return r.actor, r.actorErr }
@@ -49,6 +52,11 @@ func (r *repoStub) UpdateSucursal(ctx context.Context, in UpdateSucursalParams) 
 	r.writes++
 	r.updateInput = in
 	return []byte(`{"id":"branch"}`), nil
+}
+func (r *repoStub) ResetMiembroPassword(ctx context.Context, id, hash string) ([]byte, error) {
+	r.writes++
+	r.resetInput = [2]string{id, hash}
+	return r.reset, r.resetErr
 }
 func (r *repoStub) Audit(ctx context.Context, in AuditParams) error {
 	r.audits = append(r.audits, in)
@@ -202,5 +210,58 @@ func TestOwnerAndInvalidMemberInputsAreProtected(t *testing.T) {
 	}
 	if r.writes != 0 {
 		t.Fatal("invalid request wrote data")
+	}
+}
+func TestOwnerResetsEmployeePasswordWithAudit(t *testing.T) {
+	r := &repoStub{reset: []byte(`{"id":"` + testID + `","rol":"mozo"}`)}
+	s, tx, h := ownerService(r)
+	err := s.Within(context.Background(), testID, commerceID, true, func(o *Operation) error {
+		_, err := o.ResetMiembroPassword(context.Background(), testID, "temporary-password-1")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tx.committed || h.calls != 1 || r.resetInput != [2]string{testID, "hashed"} {
+		t.Fatal("reset must store only the hash")
+	}
+	if len(r.audits) != 1 || r.audits[0].Accion != "miembro.restablecer_password" || r.audits[0].EntidadID != testID || r.audits[0].Antes != nil {
+		t.Fatalf("incorrect audit: %+v", r.audits)
+	}
+}
+func TestPasswordResetRejectsEmployeesWeakPasswordsAndSharedIdentities(t *testing.T) {
+	employee := &repoStub{actor: Actor{ID: testID, Rol: "encargado"}}
+	h := &hasherStub{}
+	err := New(&transactionStub{repo: employee}, h).Within(context.Background(), testID, commerceID, false, func(o *Operation) error {
+		_, err := o.ResetMiembroPassword(context.Background(), testID, "temporary-password-1")
+		return err
+	})
+	expectKind(t, err, apperror.Denied)
+	if employee.writes != 0 || h.calls != 0 {
+		t.Fatal("employee reset a password")
+	}
+	for _, tc := range []struct {
+		name, id, password string
+		data               []byte
+		err                error
+		want               apperror.Kind
+	}{
+		{"weak password", testID, "short", nil, nil, apperror.Invalid},
+		{"invalid member", "member", "temporary-password-1", nil, nil, apperror.Invalid},
+		{"other commerce", testID, "temporary-password-1", nil, nil, apperror.NotFound},
+		{"shared identity", testID, "temporary-password-1", nil, apperror.Forbidden(), apperror.Denied},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &repoStub{reset: tc.data, resetErr: tc.err}
+			s, tx, _ := ownerService(r)
+			err := s.Within(context.Background(), testID, commerceID, true, func(o *Operation) error {
+				_, err := o.ResetMiembroPassword(context.Background(), tc.id, tc.password)
+				return err
+			})
+			expectKind(t, err, tc.want)
+			if tx.committed || len(r.audits) != 0 {
+				t.Fatal("failed reset must not commit or audit")
+			}
+		})
 	}
 }

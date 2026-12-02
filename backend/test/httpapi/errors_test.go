@@ -34,6 +34,7 @@ func (loginRepository) RevokeSession(context.Context, []byte) error { return nil
 type rejectingPasswords struct{}
 
 func (rejectingPasswords) Verify(context.Context, string, string) (bool, error) { return false, nil }
+func (rejectingPasswords) Hash(context.Context, string) (string, error) { return "", nil }
 
 func loginHandler(t *testing.T, repo auth.Repository) http.Handler {
 	t.Helper()

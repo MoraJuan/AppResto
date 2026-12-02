@@ -130,6 +130,67 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/Internal'
+  /api/v1/auth/password:
+    post:
+      operationId: changePassword
+      summary: Cambiar la contraseña propia
+      description: Requiere la contraseña actual y aplica las mismas reglas que el alta (12 caracteres a 256 bytes). La sesión
+        que hace el cambio sigue abierta con el mismo CSRF; las demás sesiones del usuario se revocan. Limpia
+        debe_cambiar_password. Los intentos fallidos comparten el límite del login (cinco por email y veinte por IP en quince
+        minutos). Sin Idempotency-Key.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password_actual:
+                  type: string
+                  description: Máximo 256 bytes
+                password_nueva:
+                  type: string
+                  minLength: 12
+                  description: Al menos 12 caracteres, máximo 256 bytes y distinta de la actual
+              required:
+              - password_actual
+              - password_nueva
+              additionalProperties: false
+      responses:
+        '204':
+          description: Contraseña cambiada; las demás sesiones quedan cerradas
+        '400':
+          description: Contraseña actual incorrecta, contraseña nueva inválida o igual a la actual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: La contraseña cambió en paralelo; volver a intentar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiados intentos fallidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                example: '900'
+        '500':
+          $ref: '#/components/responses/Internal'
   /api/v1/comercios:
     get:
       operationId: listComercios
@@ -400,6 +461,57 @@ paths:
       responses:
         '200':
           description: Acceso actualizado y auditado; efecto desde la siguiente solicitud
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Miembro'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/comercios/{comercio_id}/miembros/{miembro_id}/password:
+    parameters:
+    - $ref: '#/components/parameters/ComercioID'
+    - name: miembro_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: resetMiembroPassword
+      summary: Solo propietario; restablece la contraseña de un empleado
+      description: Guarda una contraseña temporal (mismas reglas que el alta), marca debe_cambiar_password, cierra todas las
+        sesiones del empleado y audita miembro.restablecer_password sin datos secretos. Hasta cambiarla, el empleado solo puede
+        usar GET /api/v1/auth/session, POST /api/v1/auth/password y POST /api/v1/auth/logout; el resto responde 403. Se
+        rechaza con 403 para la pertenencia propietaria y para cuentas que también pertenecen a otro comercio, porque la
+        identidad es global. No admite Idempotency-Key para no guardar huellas de la contraseña.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  minLength: 12
+                  description: Contraseña temporal; al menos 12 caracteres y máximo 256 bytes
+              required:
+              - password
+              additionalProperties: false
+      responses:
+        '200':
+          description: Contraseña restablecida y auditada
           content:
             application/json:
               schema:
@@ -2136,6 +2248,10 @@ components:
           enum:
           - activo
           - inactivo
+        debe_cambiar_password:
+          type: boolean
+          description: true después de un restablecimiento del propietario; hasta cambiar la contraseña, las rutas de negocio
+            responden 403 y solo quedan sesión, cambio de contraseña y logout
       required:
       - id
       - nombre

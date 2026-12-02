@@ -2,10 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { accessChangedEvent, ApiError, errorMessage, request, sessionExpiredEvent, setCsrfToken } from '../../shared/api/client'
 import type { CommerceAccess } from '../organization/types'
 
-type User = { id: string; nombre: string; email: string }
+// debe_cambiar_password is true after an owner reset: the API only allows
+// session, password change and logout until the user picks a new password.
+type User = { id: string; nombre: string; email: string; debe_cambiar_password?: boolean }
 type Session = { usuario: User; comercios: CommerceAccess[]; csrf_token: string }
 type State = { status: 'checking' | 'anonymous' | 'active' | 'error'; session?: Session; message: string }
-type SessionContext = State & { login: (email: string, password: string) => Promise<void>; logout: () => Promise<void>; refresh: () => Promise<void> }
+type SessionContext = State & { login: (email: string, password: string) => Promise<void>; logout: () => Promise<void>; refresh: () => Promise<void>; changePassword: (current: string, next: string) => Promise<void> }
 const Context = createContext<SessionContext | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -58,7 +60,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setCsrfToken('')
     setState({ status: 'anonymous', message: '' })
   }
-  return <Context.Provider value={{ ...state, login, logout, refresh }}>{children}</Context.Provider>
+  // The current session keeps working with the same CSRF token; the server
+  // closes the other ones. Refresh to clear a forced-change flag.
+  const changePassword = async (current: string, next: string) => {
+    await request('/auth/password', { method: 'POST', body: { password_actual: current, password_nueva: next } })
+    await refresh()
+  }
+  return <Context.Provider value={{ ...state, login, logout, refresh, changePassword }}>{children}</Context.Provider>
 }
 
 export function useSession() {

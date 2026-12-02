@@ -69,8 +69,9 @@ func Business(authentication *auth.Service, org *organization.Service, cfg confi
 		s.partiesRoutes(mux)
 	}
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
-	mux.HandleFunc("GET /api/v1/auth/session", s.protected(false, s.sessionInfo))
+	mux.HandleFunc("GET /api/v1/auth/session", s.guard(access{pendingPassword: true}, s.sessionInfo))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
+	mux.HandleFunc("POST /api/v1/auth/password", s.changePassword)
 	mux.HandleFunc("GET /api/v1/comercios", s.protected(false, s.comercios))
 	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}", s.protected(false, s.comercio))
 	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}", s.protected(true, s.patchComercio))
@@ -85,6 +86,9 @@ func Business(authentication *auth.Service, org *organization.Service, cfg confi
 	mux.HandleFunc("GET /api/v1/comercios/{comercio_id}/miembros", s.protected(true, s.miembros))
 	mux.HandleFunc("POST /api/v1/comercios/{comercio_id}/miembros", s.protected(true, s.createMiembro))
 	mux.HandleFunc("PATCH /api/v1/comercios/{comercio_id}/miembros/{miembro_id}", s.protected(true, s.patchMiembro))
+	// No idempotent replay: the request body carries a password and must not be
+	// fingerprinted or stored.
+	mux.HandleFunc("POST /api/v1/comercios/{comercio_id}/miembros/{miembro_id}/password", s.guard(access{owner: true}, s.resetMiembroPassword))
 	return mux
 }
 
@@ -118,12 +122,21 @@ func (s *business) origin(r *http.Request) bool {
 	}
 	return false
 }
+// authenticated resolves the session for business routes. Users that must
+// change their password after an owner reset are refused here, so every module
+// is blocked until they do; only session, logout and password change skip it.
 func (s *business) authenticated(ctx context.Context, r *http.Request) (scope, error) {
+	return s.authenticate(ctx, r, false)
+}
+func (s *business) authenticate(ctx context.Context, r *http.Request, pendingPassword bool) (scope, error) {
 	cookie, err := r.Cookie(cookieName)
 	if err != nil {
 		return scope{}, unauthorized()
 	}
 	user, err := s.auth.Authenticate(ctx, cookie.Value)
+	if err == nil && user.DebeCambiarPassword && !pendingPassword {
+		return scope{}, apperror.New(apperror.Denied, "Tenés que cambiar tu contraseña antes de continuar")
+	}
 	return scope{user: user, token: cookie.Value}, err
 }
 func (s *business) cookie(w http.ResponseWriter, token string, expires time.Time) {
@@ -161,7 +174,7 @@ func (s *business) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	sc, err := s.authenticated(ctx, r)
+	sc, err := s.authenticate(ctx, r, true)
 	if err != nil {
 		s.failure(w, err)
 		return
@@ -178,7 +191,46 @@ func (s *business) logout(w http.ResponseWriter, r *http.Request) {
 	write(w, 204, nil)
 }
 
+// changePassword lets the logged-in user replace their own password. The
+// current session (and its cookie and CSRF token) stays valid; the others close.
+func (s *business) changePassword(w http.ResponseWriter, r *http.Request) {
+	if !s.origin(r) {
+		s.failure(w, denied())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	sc, err := s.authenticate(ctx, r, true)
+	if err != nil {
+		s.failure(w, err)
+		return
+	}
+	if !security.CSRFValid(sc.token, r.Header.Get("X-CSRF-Token")) {
+		s.failure(w, denied())
+		return
+	}
+	var req passwordChangeRequest
+	if err := decode(w, r, &req); err != nil {
+		s.failure(w, err)
+		return
+	}
+	if err := s.auth.ChangePassword(ctx, sc.token, req.Actual, req.Nueva, clientIP(r, s.cfg.TrustedProxies)); err != nil {
+		s.failure(w, err)
+		return
+	}
+	write(w, 204, nil)
+}
+
+// access tunes guard: owner requires the propietario role, pendingPassword
+// admits users that must still change their password, and replay enables the
+// Idempotency-Key store for writes.
+type access struct{ owner, pendingPassword, replay bool }
+
 func (s *business) protected(owner bool, op operation) http.HandlerFunc {
+	return s.guard(access{owner: owner, replay: true}, op)
+}
+
+func (s *business) guard(a access, op operation) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && !s.origin(r) {
 			s.failure(w, denied())
@@ -186,7 +238,7 @@ func (s *business) protected(owner bool, op operation) http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
-		sc, err := s.authenticated(ctx, r)
+		sc, err := s.authenticate(ctx, r, a.pendingPassword)
 		if err != nil {
 			s.failure(w, err)
 			return
@@ -197,9 +249,9 @@ func (s *business) protected(owner bool, op operation) http.HandlerFunc {
 		}
 		var data any
 		var status int
-		err = s.organization.Within(ctx, sc.user.ID, r.PathValue("comercio_id"), owner, func(org *organization.Operation) error {
+		err = s.organization.Within(ctx, sc.user.ID, r.PathValue("comercio_id"), a.owner, func(org *organization.Operation) error {
 			var err error
-			if r.Method != http.MethodGet {
+			if r.Method != http.MethodGet && a.replay {
 				data, status, err = executeIdempotent(ctx, w, r, org, func() (any, int, error) { return op(ctx, org, sc, w, r) })
 			} else {
 				data, status, err = op(ctx, org, sc, w, r)

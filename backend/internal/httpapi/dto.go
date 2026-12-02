@@ -6,6 +6,13 @@ type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
+type passwordChangeRequest struct {
+	Actual string `json:"password_actual"`
+	Nueva  string `json:"password_nueva"`
+}
+type passwordResetRequest struct {
+	Password string `json:"password"`
+}
 type memberRequest struct {
 	Email    string  `json:"email"`
 	Nombre   *string `json:"nombre,omitempty"`

@@ -30,6 +30,7 @@ func (jsonTestRepository) RevokeSession(context.Context, []byte) error { return 
 type jsonTestPasswords struct{}
 
 func (jsonTestPasswords) Verify(context.Context, string, string) (bool, error) { return false, nil }
+func (jsonTestPasswords) Hash(context.Context, string) (string, error) { return "", nil }
 
 func TestLoginJSONValidationThroughHTTP(t *testing.T) {
 	authentication, err := auth.New(jsonTestRepository{}, jsonTestPasswords{}, time.Hour)
