@@ -5,7 +5,8 @@
   min-width: 0;
 }
 
-.inventory-page > .notice {
+.inventory-page > .notice,
+.inventory-page > .financial-filters {
   margin: 0;
 }
 
@@ -80,6 +81,11 @@
 
 .financial-table.inventory-table td:nth-child(n) {
   white-space: normal;
+}
+
+.financial-table.inventory-table th {
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .inventory-table td strong,
