@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { usePlatformSession } from './SessionProvider'
 import { errorMessage } from '../../shared/api/client'
-import { ErrorNotice } from '../../shared/ui/Feedback'
+import { ErrorNotice, Notice } from '../../shared/ui/Feedback'
 
 export function PlatformLogin() {
   const { login, message } = usePlatformSession()
@@ -33,7 +33,7 @@ export function PlatformLogin() {
           App Resto
         </div>
         <div className="story-copy">
-          <span className="eyebrow">ADMINISTRACIÓN DE LA PLATAFORMA</span>
+          <span className="eyebrow">Administración de la plataforma</span>
           <h1>
             Tus comercios.
             <br />
@@ -45,13 +45,11 @@ export function PlatformLogin() {
       </section>
       <section className="login-content">
         <form className="login-form" onSubmit={submit}>
-          <span className="eyebrow">ACCESO INTERNO</span>
+          <span className="eyebrow">Acceso interno</span>
           <h2>Ingresá a la plataforma</h2>
           <p className="muted">Usá tu cuenta de administrador de plataforma.</p>
           {message && (
-            <div className="notice" role="status">
-              {message}
-            </div>
+            <Notice>{message}</Notice>
           )}
           {error && <ErrorNotice message={error} />}
           <fieldset disabled={busy}>

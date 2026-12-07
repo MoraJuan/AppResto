@@ -2,7 +2,7 @@ import { Brand } from '../../shared/ui/Brand'
 import { useState, type FormEvent } from 'react'
 import { useSession } from './SessionProvider'
 import { errorMessage } from '../../shared/api/client'
-import { ErrorNotice } from '../../shared/ui/Feedback'
+import { ErrorNotice, Notice } from '../../shared/ui/Feedback'
 
 export function LoginPage() {
   const { login, message } = useSession()
@@ -21,13 +21,13 @@ export function LoginPage() {
   return <main className="login-page">
     <section className="login-story" aria-label="App Resto">
       <div className="brand"><Brand /></div>
-      <div className="story-copy"><span className="eyebrow">TU COMERCIO, EN ORDEN</span><h1>Una base simple.<br />Un equipo conectado.</h1><p>Administrá tus comercios, organizá las sucursales y dale a cada persona el acceso que necesita.</p></div>
+      <div className="story-copy"><span className="eyebrow">Tu comercio, en orden</span><h1>Una base simple.<br />Un equipo conectado.</h1><p>Administrá tus comercios, organizá las sucursales y dale a cada persona el acceso que necesita.</p></div>
       <span className="story-foot">Organización y acceso</span>
     </section>
     <section className="login-content">
       <form className="login-form" onSubmit={submit}>
-        <span className="eyebrow">BIENVENIDO</span><h2>Ingresá a tu cuenta</h2><p className="muted">Usá el acceso que te dio tu comercio.</p>
-        {message && <div className="notice" role="status">{message}</div>}
+        <span className="eyebrow">Bienvenido</span><h2>Ingresá a tu cuenta</h2><p className="muted">Usá el acceso que te dio tu comercio.</p>
+        {message && <Notice>{message}</Notice>}
         {error && <ErrorNotice message={error} />}
         <fieldset disabled={busy}>
           <label htmlFor="email">Correo electrónico</label><input id="email" name="email" type="email" autoComplete="username" maxLength={254} placeholder="nombre@comercio.com" required autoFocus />

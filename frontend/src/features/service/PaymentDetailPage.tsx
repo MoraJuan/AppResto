@@ -4,7 +4,9 @@ import type { CommerceAccess } from '../organization/types'
 import type { FinancialPaymentDetail } from './types'
 import { serviceApi } from './api'
 import { useResource } from '../../shared/hooks/useResource'
-import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, SuccessNotice } from '../../shared/ui/Feedback'
+import { formatDateTime } from '../../shared/format'
+import { useBranchTimeZone } from '../../shared/timeZone'
 import { Modal } from '../../shared/ui/Modal'
 import { errorMessage } from '../../shared/api/client'
 import { compareMoney, formatMoney, formatMoneyAmount, parseMoney, roundMoney } from '../../shared/money'
@@ -14,6 +16,7 @@ import { PaymentMethodSelect, paymentMethodLabel } from './PaymentMethods'
 const canRefund = (role: CommerceAccess['rol']) => role === 'propietario' || role === 'encargado'
 
 export function PaymentDetailPage() {
+  const timeZone = useBranchTimeZone()
   const commerce = useOutletContext<CommerceAccess>()
   const { branchId = '', pagoId = '' } = useParams()
   const location = useLocation()
@@ -25,13 +28,13 @@ export function PaymentDetailPage() {
   const refundable = payment?.tipo === 'cobro' && compareMoney(payment.reembolsable, 0n) > 0
   const linkTo = (pathname: string) => ({ pathname: `/comercios/${commerce.id}/sucursales/${branchId}${pathname}`, search: location.search })
   return <section className="service-page financial-page">
-    <div className="page-heading"><div><span className="eyebrow">VENTAS Y CAJA · PAGO</span><h1>Pago</h1><p className="muted">Registro financiero persistido.</p></div><Link className="button secondary" to={linkTo('/cobros')}>Volver a cobros</Link></div>
-    {notice && <div className="notice success" role="status">{notice}</div>}
+    <div className="page-heading"><div><span className="eyebrow">Ventas y caja · Pago</span><h1>Pago</h1><p className="muted">Registro financiero persistido.</p></div><Link className="button secondary" to={linkTo('/cobros')}>Volver a cobros</Link></div>
+    {notice && <SuccessNotice message={notice} />}
     {resource.loading && <Loading label="Cargando pago…" />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}
     {payment && <article className="financial-detail panel">
       <dl className="financial-facts">
         <div><dt>Estado</dt><dd>{payment.estado}</dd></div><div><dt>Tipo</dt><dd>{payment.tipo}</dd></div>
-        <div><dt>Fecha</dt><dd>{dateTime(payment.fecha)}</dd></div><div><dt>Medio</dt><dd>{paymentMethodLabel(payment.medio_nombre_snapshot)}</dd></div>
+        <div><dt>Fecha</dt><dd>{formatDateTime(payment.fecha, timeZone)}</dd></div><div><dt>Medio</dt><dd>{paymentMethodLabel(payment.medio_nombre_snapshot)}</dd></div>
         <div><dt>Importe</dt><dd><strong>{formatMoney(commerce.moneda, payment.importe)}</strong></dd></div><div><dt>Referencia</dt><dd>{payment.referencia || '—'}</dd></div>
         <div><dt>Responsable</dt><dd>{payment.responsable_nombre ?? '—'}</dd></div><div><dt>Caja</dt><dd>{payment.caja_nombre}</dd></div>
         {payment.pedido_numero !== undefined && <div><dt>Atención</dt><dd>#{payment.pedido_numero}{payment.nombre_contacto ? ` · ${payment.nombre_contacto}` : ''}</dd></div>}
@@ -40,7 +43,7 @@ export function PaymentDetailPage() {
         {payment.reembolsado !== undefined && <div><dt>Reembolsado</dt><dd>{formatMoney(commerce.moneda, payment.reembolsado)}</dd></div>}
         {payment.reembolsable !== undefined && <div><dt>Disponible para reembolsar</dt><dd>{formatMoney(commerce.moneda, payment.reembolsable)}</dd></div>}
       </dl>
-      {payment.reembolsos && payment.reembolsos.length > 0 && <section className="financial-section"><div className="panel-heading"><h2>Reembolsos</h2><span className="badge">{payment.reembolsos.length}</span></div><div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Fecha</th><th>Reembolso</th><th>Motivo</th><th>Medio</th><th>Importe</th></tr></thead><tbody>{payment.reembolsos.map(refund => <tr key={refund.id}><td>{dateTime(refund.fecha)}</td><td><Link to={linkTo(`/pagos/${refund.id}`)}>{refund.id.slice(0, 8)}</Link></td><td>{refund.motivo}</td><td>{paymentMethodLabel(refund.medio_nombre_snapshot)}</td><td>{formatMoney(commerce.moneda, refund.importe)}</td></tr>)}</tbody></table></div></section>}
+      {payment.reembolsos && payment.reembolsos.length > 0 && <section className="financial-section"><div className="panel-heading"><h2>Reembolsos</h2><span className="badge">{payment.reembolsos.length}</span></div><div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Fecha</th><th>Reembolso</th><th>Motivo</th><th>Medio</th><th>Importe</th></tr></thead><tbody>{payment.reembolsos.map(refund => <tr key={refund.id}><td>{formatDateTime(refund.fecha, timeZone)}</td><td><Link to={linkTo(`/pagos/${refund.id}`)}>{refund.id.slice(0, 8)}</Link></td><td>{refund.motivo}</td><td>{paymentMethodLabel(refund.medio_nombre_snapshot)}</td><td>{formatMoney(commerce.moneda, refund.importe)}</td></tr>)}</tbody></table></div></section>}
       <div className="financial-detail-actions">
         {refundable && canRefund(commerce.rol) && <button className="button danger" type="button" onClick={() => { setNotice(''); setRefundOpen(true) }}>Reembolsar</button>}
         <Link className="button primary" to={linkTo(`/ventas/${payment.pedido_id}`)}>Abrir venta vinculada</Link>
@@ -94,4 +97,4 @@ function RefundDialog({ commerce, branchId, payment, onClose, onRefunded }: { co
   </Modal>
 }
 
-function dateTime(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('es-AR') }
+

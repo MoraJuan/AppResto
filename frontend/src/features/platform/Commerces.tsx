@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { request, type Commerce, type Detail } from './api'
 import { useResource } from '../../shared/hooks/useResource'
 import { errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, SuccessNotice } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
+import { formatDate } from '../../shared/format'
 function State({ state }: { state: string }) {
   return (
     <span className={`badge ${state === 'activo' ? '' : 'inactive'}`}>
@@ -32,7 +33,7 @@ export function CommerceList() {
     <section>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">PLATAFORMA</span>
+          <span className="eyebrow">Plataforma</span>
           <h1>Comercios</h1>
           <p className="muted">Gestioná el alta y el acceso de los negocios a App Resto.</p>
         </div>
@@ -73,7 +74,7 @@ export function CommerceList() {
                   <p>
                     {c.slug} · {c.moneda}
                   </p>
-                  <p>Alta: {new Date(c.creado_en).toLocaleDateString('es-AR')}</p>
+                  <p>Alta: {formatDate(c.creado_en)}</p>
                   <span className="card-link">Ver detalle →</span>
                 </Link>
               ))}
@@ -135,7 +136,7 @@ export function CreateCommerce() {
     <section>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">PLATAFORMA</span>
+          <span className="eyebrow">Plataforma</span>
           <h1>Nuevo comercio</h1>
           <p className="muted">Creá el negocio, su primera sucursal y el acceso del propietario.</p>
         </div>
@@ -256,7 +257,7 @@ function DetailWorkspace({ id }: { id: string }) {
       </Link>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">DETALLE ADMINISTRATIVO</span>
+          <span className="eyebrow">Detalle administrativo</span>
           <h1>{c.nombre}</h1>
           <p className="muted">
             {c.slug} · {c.moneda}
@@ -274,9 +275,7 @@ function DetailWorkspace({ id }: { id: string }) {
         </button>
       </div>
       {success && (
-        <div className="notice success" role="status">
-          {success}
-        </div>
+        <SuccessNotice message={success} />
       )}
       {c.estado === 'inactivo' && (
         <p className="notice">

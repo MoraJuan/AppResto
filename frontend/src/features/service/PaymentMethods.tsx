@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { errorMessage } from '../../shared/api/client'
-import { ErrorNotice } from '../../shared/ui/Feedback'
+import { ErrorNotice, SuccessNotice } from '../../shared/ui/Feedback'
 import { serviceApi } from './api'
 import type { PaymentMethodOption } from './types'
 
@@ -39,7 +39,7 @@ export function PaymentMethodAdmin({ commerceId, methods, onSaved }: { commerceI
   } catch (cause) { setError(errorMessage(cause)) } finally { setBusy('') }
  }
  return <section className="financial-section payment-method-admin"><div className="page-heading"><div><h2>Medios de pago</h2><p className="muted">Los nombres y la clase quedan guardados en cada movimiento y pago histórico.</p></div></div>
-  {notice && <div className="notice success" role="status">{notice}</div>}{error && <ErrorNotice message={error} />}
+  {notice && <SuccessNotice message={notice} />}{error && <ErrorNotice message={error} />}
   <form className="panel kitchen-sector-create" onSubmit={create}><div><label htmlFor="payment-method-name">Nombre</label><input id="payment-method-name" value={name} onChange={event => setName(event.target.value)} maxLength={80} required /></div><div><label htmlFor="payment-method-class">Clase</label><select id="payment-method-class" value={className} onChange={event => setClassName(event.target.value as typeof className)}><option value="otro">Otro · sin efectivo recibido</option><option value="efectivo">Efectivo · con efectivo recibido y vuelto</option></select></div><button className="button primary" disabled={busy === 'new' || !name.trim()}>{busy === 'new' ? 'Guardando…' : 'Agregar medio'}</button></form>
   <div className="catalog-grid">{methods.map(method => {
    const editable = method.editable ?? !method.integrado

@@ -6,6 +6,8 @@ import type { FinancialSale, FinancialState, OrderChannel } from './types'
 import { useResource } from '../../shared/hooks/useResource'
 import { useBranchRefresh } from './useBranchRefresh'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { formatDateTime } from '../../shared/format'
+import { useBranchTimeZone } from '../../shared/timeZone'
 import { formatMoney } from '../../shared/money'
 
 const states: Record<FinancialState, string> = { abierta: 'Abierta', cerrada: 'Cerrada', cancelada: 'Cancelada' }
@@ -28,7 +30,7 @@ export function SalesPage() {
   useBranchRefresh(commerce.id, branchId, resource.reload)
   const pages = Math.max(1, Math.ceil((resource.data?.total ?? 0) / PAGE_SIZE))
   return <section className="service-page financial-page">
-    <div className="page-heading"><div><span className="eyebrow">VENTAS Y CAJA</span><h1>Ventas</h1><p className="muted">Todas las atenciones de salón, mostrador y retiro.</p></div></div>
+    <div className="page-heading"><div><span className="eyebrow">Ventas y caja</span><h1>Ventas</h1><p className="muted">Todas las atenciones de salón, mostrador y retiro.</p></div></div>
     <div className="financial-filters">
       <div><label htmlFor="sales-search">Buscar venta</label><input id="sales-search" type="search" value={q} onChange={event => { setQ(event.target.value); setPage(1) }} placeholder="Número, cliente o referencia" /></div>
       <div><label htmlFor="sales-state">Estado</label><select id="sales-state" value={state} onChange={event => { setState(event.target.value); setPage(1) }}><option value="">Todos</option><option value="abierto">Abierta</option><option value="cerrado">Cerrada</option><option value="cancelado">Cancelada</option></select></div>
@@ -43,8 +45,9 @@ export function SalesPage() {
 }
 
 function SalesTable({ rows, commerceId, branchId, currency, search }: { rows: FinancialSale[]; commerceId: string; branchId: string; currency: string; search: string }) {
+  const timeZone = useBranchTimeZone()
   if (!rows.length) return <div className="empty-state"><h2>No hay ventas con esos filtros</h2><p>Probá cambiar el período o el estado.</p></div>
-  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Venta</th><th>Canal</th><th>Estado</th><th>Abierta</th><th>Cerrada</th><th>Total</th><th>Cobrado</th><th>Saldo</th></tr></thead><tbody>{rows.map(sale => <tr key={sale.id}><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${sale.id}`, search }}><strong>#{sale.numero}</strong></Link></td><td>{channels[sale.canal] ?? sale.canal}</td><td>{states[sale.estado_atencion] ?? sale.estado_atencion}</td><td>{dateTime(sale.abierta_en)}</td><td>{sale.cerrada_en ? dateTime(sale.cerrada_en) : '—'}</td><td>{formatMoney(currency, sale.total_confirmado)}</td><td>{formatMoney(currency, sale.cobrado)}</td><td>{formatMoney(currency, sale.saldo)}</td></tr>)}</tbody></table></div>
+  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Venta</th><th>Canal</th><th>Estado</th><th>Abierta</th><th>Cerrada</th><th>Total</th><th>Cobrado</th><th>Saldo</th></tr></thead><tbody>{rows.map(sale => <tr key={sale.id}><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${sale.id}`, search }}><strong>#{sale.numero}</strong></Link></td><td>{channels[sale.canal] ?? sale.canal}</td><td>{states[sale.estado_atencion] ?? sale.estado_atencion}</td><td>{formatDateTime(sale.abierta_en, timeZone)}</td><td>{sale.cerrada_en ? formatDateTime(sale.cerrada_en, timeZone) : '—'}</td><td>{formatMoney(currency, sale.total_confirmado)}</td><td>{formatMoney(currency, sale.cobrado)}</td><td>{formatMoney(currency, sale.saldo)}</td></tr>)}</tbody></table></div>
 }
 
-function dateTime(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('es-AR') }
+

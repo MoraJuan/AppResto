@@ -6,6 +6,8 @@ import type { FinancialPaymentList, FinancialSale, PageResult } from './types'
 import { useResource } from '../../shared/hooks/useResource'
 import { useBranchRefresh } from './useBranchRefresh'
 import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { formatDateTime } from '../../shared/format'
+import { useBranchTimeZone } from '../../shared/timeZone'
 import { formatMoney } from '../../shared/money'
 import { paymentMethodLabel } from './PaymentMethods'
 
@@ -39,9 +41,9 @@ export function CollectionsPage() {
   const setView = (next: boolean) => { setSearchParams(next ? { vista: 'historial' } : {}) ; setPage(1) }
   const updateFilter = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1) }
   const totalPages = Math.max(1, Math.ceil((resource.data?.total ?? 0) / PAGE_SIZE))
-  if (!canCharge(commerce.rol)) return <section className="service-page"><div className="page-heading"><div><span className="eyebrow">VENTAS Y CAJA</span><h1>Cobros</h1><p className="muted">El cobro está disponible para propietario, encargado y cajero.</p></div></div></section>
+  if (!canCharge(commerce.rol)) return <section className="service-page"><div className="page-heading"><div><span className="eyebrow">Ventas y caja</span><h1>Cobros</h1><p className="muted">El cobro está disponible para propietario, encargado y cajero.</p></div></div></section>
   return <section className="service-page financial-page">
-    <div className="page-heading"><div><span className="eyebrow">VENTAS Y CAJA</span><h1>Cobros</h1><p className="muted">Consultá pagos y saldos de todos los canales.</p></div><Link className="button secondary" to={{ pathname: `/comercios/${commerce.id}/sucursales/${branchId}/caja`, search: location.search }}>Ver caja</Link></div>
+    <div className="page-heading"><div><span className="eyebrow">Ventas y caja</span><h1>Cobros</h1><p className="muted">Consultá pagos y saldos de todos los canales.</p></div><Link className="button secondary" to={{ pathname: `/comercios/${commerce.id}/sucursales/${branchId}/caja`, search: location.search }}>Ver caja</Link></div>
     <div className="financial-tabs" role="tablist" aria-label="Cobros"><button role="tab" aria-selected={!history} className={!history ? 'active' : ''} onClick={() => setView(false)}>Pendientes</button><button role="tab" aria-selected={history} className={history ? 'active' : ''} onClick={() => setView(true)}>Historial</button></div>
     <div className="financial-filters">
       <div><label htmlFor="collections-search">Buscar</label><input id="collections-search" type="search" value={q} onChange={event => updateFilter(setQ)(event.target.value)} placeholder="Número, cliente o referencia" /></div>
@@ -58,13 +60,15 @@ export function CollectionsPage() {
 }
 
 function PendingRows({ rows, commerceId, branchId, currency, search }: { rows: FinancialSale[]; commerceId: string; branchId: string; currency: string; search: string }) {
+  const timeZone = useBranchTimeZone()
   if (!rows.length) return <div className="empty-state"><h2>No hay cobros pendientes</h2><p>Las ventas abiertas aparecerán acá.</p></div>
-  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Venta</th><th>Canal</th><th>Estado</th><th>Abierta</th><th>Total</th><th>Cobrado</th><th>Saldo</th></tr></thead><tbody>{rows.map(sale => <tr key={sale.id}><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${sale.id}`, search }}><strong>#{sale.numero}</strong></Link></td><td>{channelLabel[sale.canal] ?? sale.canal}</td><td>{sale.estado_atencion}</td><td>{dateTime(sale.abierta_en)}</td><td>{formatMoney(currency, sale.total_confirmado)}</td><td>{formatMoney(currency, sale.cobrado)}</td><td><strong>{formatMoney(currency, sale.saldo)}</strong></td></tr>)}</tbody></table></div>
+  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Venta</th><th>Canal</th><th>Estado</th><th>Abierta</th><th>Total</th><th>Cobrado</th><th>Saldo</th></tr></thead><tbody>{rows.map(sale => <tr key={sale.id}><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${sale.id}`, search }}><strong>#{sale.numero}</strong></Link></td><td>{channelLabel[sale.canal] ?? sale.canal}</td><td>{sale.estado_atencion}</td><td>{formatDateTime(sale.abierta_en, timeZone)}</td><td>{formatMoney(currency, sale.total_confirmado)}</td><td>{formatMoney(currency, sale.cobrado)}</td><td><strong>{formatMoney(currency, sale.saldo)}</strong></td></tr>)}</tbody></table></div>
 }
 
 function PaymentRows({ rows, commerceId, branchId, currency, search }: { rows: FinancialPaymentList[]; commerceId: string; branchId: string; currency: string; search: string }) {
+  const timeZone = useBranchTimeZone()
   if (!rows.length) return <div className="empty-state"><h2>No hay pagos en este período</h2><p>Probá cambiar las fechas o los filtros.</p></div>
-  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Fecha</th><th>Pago</th><th>Venta</th><th>Medio</th><th>Estado</th><th>Responsable</th><th>Caja</th><th>Importe</th></tr></thead><tbody>{rows.map(payment => <tr key={payment.id}><td>{dateTime(payment.fecha)}</td><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/pagos/${payment.id}`, search }}><strong>{payment.id.slice(0, 8)}</strong></Link></td><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${payment.pedido_id}`, search }}>#{payment.pedido_numero}{payment.nombre_contacto ? ` · ${payment.nombre_contacto}` : ''}</Link></td><td>{paymentMethodLabel(payment.medio_nombre_snapshot)}</td><td>{payment.estado}</td><td>{payment.responsable_nombre ?? '—'}</td><td>{payment.caja_nombre}</td><td><strong>{formatMoney(currency, payment.importe)}</strong></td></tr>)}</tbody></table></div>
+  return <div className="financial-table-wrap"><table className="financial-table"><thead><tr><th>Fecha</th><th>Pago</th><th>Venta</th><th>Medio</th><th>Estado</th><th>Responsable</th><th>Caja</th><th>Importe</th></tr></thead><tbody>{rows.map(payment => <tr key={payment.id}><td>{formatDateTime(payment.fecha, timeZone)}</td><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/pagos/${payment.id}`, search }}><strong>{payment.id.slice(0, 8)}</strong></Link></td><td><Link to={{ pathname: `/comercios/${commerceId}/sucursales/${branchId}/ventas/${payment.pedido_id}`, search }}>#{payment.pedido_numero}{payment.nombre_contacto ? ` · ${payment.nombre_contacto}` : ''}</Link></td><td>{paymentMethodLabel(payment.medio_nombre_snapshot)}</td><td>{payment.estado}</td><td>{payment.responsable_nombre ?? '—'}</td><td>{payment.caja_nombre}</td><td><strong>{formatMoney(currency, payment.importe)}</strong></td></tr>)}</tbody></table></div>
 }
 
-function dateTime(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('es-AR') }
+

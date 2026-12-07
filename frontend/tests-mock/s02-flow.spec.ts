@@ -23,7 +23,7 @@ test('caja sin sesión muestra apertura y registra el saldo inicial', async ({ p
   await page.goto(`${base}/caja`)
   await page.getByLabel('Saldo inicial').fill('500.00')
   await page.getByRole('button', { name: 'Abrir caja', exact: true }).click()
-  await expect(page.getByText('SESIÓN ABIERTA', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sesión abierta', { exact: true })).toBeVisible()
 })
 
 async function setup(page: Page) {
@@ -247,7 +247,7 @@ test('selecciona caja real y registra movimiento manual sin crear venta', async 
   await page.getByLabel('Caja').selectOption('register2')
   await page.getByLabel('Saldo inicial').fill('100.00')
   await page.getByRole('button', { name: 'Abrir caja' }).click()
-  await expect(page.getByText('SESIÓN ABIERTA', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sesión abierta', { exact: true })).toBeVisible()
   expect(openingBody).toEqual({ saldo_inicial: '100.00', caja_id: 'register2' })
   await page.getByLabel('Movimiento').selectOption('ingreso')
   await page.getByLabel('Medio').selectOption('efectivo')

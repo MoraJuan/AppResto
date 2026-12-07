@@ -65,7 +65,7 @@ test('registra un gasto en la caja, lo lista con totales por categoría y lo rev
   })
 
   await page.goto(`${base}/caja`)
-  await expect(page.getByText('SESIÓN ABIERTA', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sesión abierta', { exact: true })).toBeVisible()
   const list = page.getByRole('region', { name: 'Gastos', exact: true })
   await expect(list.getByRole('cell', { name: 'Internet' })).toBeVisible()
 

@@ -31,7 +31,7 @@ function RouteLoading() { return <Loading label="Cargando sección…" /> }
 function CommercePicker() {
   const { session } = useSession()
 
-  return <section><div className="page-heading"><div><span className="eyebrow">ESPACIO DE TRABAJO</span>
+  return <section><div className="page-heading"><div><span className="eyebrow">Espacio de trabajo</span>
             <h1>Tus comercios</h1><p className="muted">Elegí el comercio con el que vas a trabajar.</p></div></div>
     {session?.comercios.length ? <div className="commerce-grid">{session.comercios.map(commerce => 
               <Link key={commerce.id} className="commerce-card" to={`/comercios/${commerce.id}/sucursales`}>
@@ -58,7 +58,7 @@ function Shell() {
         {commerce.rol === 'propietario' && <NavLink to={`/comercios/${commerce.id}/empleados`}>Empleados</NavLink>}
       </>}</nav><div className="sidebar-foot"><span className="small">Organización y acceso</span><span className="small muted">App Resto</span></div>
     </WorkspaceSidebar>
-    <div className="workspace"><header className="topbar"><div><span className="small muted">ADMINISTRACIÓN</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><Link className="button secondary" to="/cuenta/contrasena">Cambiar contraseña</Link><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
+    <div className="workspace"><header className="topbar"><div><span className="small muted">Administración</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><Link className="button secondary" to="/cuenta/contrasena">Cambiar contraseña</Link><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
       <main id="main" ref={main} tabIndex={-1} className="main-content"><Breadcrumbs><Link to="/comercios">Mis comercios</Link>{commerce && <><span aria-hidden="true">/</span><Link to={`/comercios/${commerce.id}/sucursales`}>{commerce.nombre}</Link><span aria-hidden="true">/</span><span aria-current="page">{location.pathname.endsWith('/datos') ? 'Datos del comercio' : location.pathname.endsWith('/empleados') ? 'Empleados' : 'Sucursales'}</span></>}</Breadcrumbs>{error && <ErrorNotice message={error} />}<Outlet /></main>
     </div>
   </div>

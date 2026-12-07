@@ -6,7 +6,7 @@ import { roleLabels, type CommerceAccess, type Commerce } from './types'
 import { useResource } from '../../shared/hooks/useResource'
 import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, SuccessNotice } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
 export function CommercePage() {
@@ -21,8 +21,8 @@ function CommerceWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const [editing, setEditing] = useState(false)
   const [success, setSuccess] = useState('')
   const saved = () => { setEditing(false); setSuccess('Datos del comercio actualizados.'); resource.reload(); void refresh() }
-  return <section><div className="page-heading"><div><span className="eyebrow">ORGANIZACIÓN</span><h1>Datos del comercio</h1><p className="muted">Información general de tu negocio.</p></div>{commerce.rol === 'propietario' && resource.data && <button className="button primary" onClick={() => { setSuccess(''); setEditing(true) }}>Editar datos</button>}</div>
-    {success && <div className="notice success" role="status">{success}</div>}
+  return <section><div className="page-heading"><div><span className="eyebrow">Organización</span><h1>Datos del comercio</h1><p className="muted">Información general de tu negocio.</p></div>{commerce.rol === 'propietario' && resource.data && <button className="button primary" onClick={() => { setSuccess(''); setEditing(true) }}>Editar datos</button>}</div>
+    {success && <SuccessNotice message={success} />}
     {resource.loading && <Loading />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}
     {resource.data && <div className="panel"><div className="panel-heading"><h2>{resource.data.nombre}</h2><span className="badge">{roleLabels[commerce.rol]}</span></div><dl className="detail-grid">
       <div><dt>Razón social</dt><dd>{resource.data.razon_social || 'Sin informar'}</dd></div><div><dt>CUIT</dt><dd>{resource.data.cuit || 'Sin informar'}</dd></div><div><dt>Moneda</dt><dd>{resource.data.moneda}</dd></div><div><dt>Identificador público</dt><dd>{resource.data.slug}</dd></div>

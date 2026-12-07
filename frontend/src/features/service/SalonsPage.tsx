@@ -5,7 +5,7 @@ import { serviceApi } from './api'
 import type { Salon, Table } from './types'
 import { useResource } from '../../shared/hooks/useResource'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, SuccessNotice } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
 const canConfigure = (role: CommerceAccess['rol']) => role === 'propietario' || role === 'encargado'
@@ -92,11 +92,11 @@ export function SalonsPage() {
     moveTable(table.id, position.x + delta[0], position.y + delta[1])
   }
   const nextNumber = Math.max(0, ...tables.map(table => table.numero)) + 1
-  if (!allowed) return <section className="service-page"><div className="page-heading"><div><span className="eyebrow">CONFIGURACIÓN</span><h1>Salones y mesas</h1><p className="muted">Esta configuración está disponible para propietario y encargado.</p></div></div><Link className="button secondary" to={{ pathname: `${branchBase}/mesas`, search: location.search }}>Volver a mesas</Link></section>
+  if (!allowed) return <section className="service-page"><div className="page-heading"><div><span className="eyebrow">Configuración</span><h1>Salones y mesas</h1><p className="muted">Esta configuración está disponible para propietario y encargado.</p></div></div><Link className="button secondary" to={{ pathname: `${branchBase}/mesas`, search: location.search }}>Volver a mesas</Link></section>
   return <section className="service-page salons-admin-page">
     <Link className="context-link" to={{ pathname: `${branchBase}/mesas`, search: location.search }}>Volver al plano operativo</Link>
-    <div className="page-heading"><div><span className="eyebrow">CONFIGURACIÓN DE SUCURSAL</span><h1>Salones y mesas</h1><p className="muted">Organizá las mesas en el plano. Guardá los cambios para que el equipo los vea.</p></div><button className="button primary" onClick={() => { setCreatingSalon(value => !value); setSalonError('') }}>{creatingSalon ? 'Cancelar' : 'Nuevo salón'}</button></div>
-    {notice && <div className="notice success" role="status">{notice}</div>}
+    <div className="page-heading"><div><span className="eyebrow">Configuración de sucursal</span><h1>Salones y mesas</h1><p className="muted">Organizá las mesas en el plano. Guardá los cambios para que el equipo los vea.</p></div><button className="button primary" onClick={() => { setCreatingSalon(value => !value); setSalonError('') }}>{creatingSalon ? 'Cancelar' : 'Nuevo salón'}</button></div>
+    {notice && <SuccessNotice message={notice} />}
     {salonError && <ErrorNotice message={salonError} />}
     {creatingSalon && <form className="panel salon-create-form" onSubmit={createSalon}><div><label htmlFor="new-salon-name">Nombre del salón</label><input id="new-salon-name" autoFocus maxLength={120} required value={salonName} onChange={event => setSalonName(event.target.value)} /></div><button className="button primary" disabled={savingSalon || !salonName.trim()}>{savingSalon ? 'Creando…' : 'Crear salón'}</button></form>}
     {resource.loading && <Loading label="Cargando salones…" />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}

@@ -37,7 +37,7 @@ function Shell() {
           </span>
           App Resto
         </Link>
-        <p className="sidebar-label">PLATAFORMA</p>
+        <p className="sidebar-label">Plataforma</p>
         <nav aria-label="Navegación de plataforma">
           <NavLink to="/plataforma/comercios" end>
             Comercios
@@ -51,7 +51,7 @@ function Shell() {
       <div className="workspace">
         <header className="topbar">
           <div>
-            <span className="small muted">ACCESO INTERNO</span>
+            <span className="small muted">Acceso interno</span>
             <strong>Administración de la plataforma</strong>
           </div>
           <div className="account">
