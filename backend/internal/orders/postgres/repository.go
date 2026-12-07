@@ -161,8 +161,15 @@ func (r *Repository) CurrentCash(ctx context.Context, c, b string) (json.RawMess
 	}
 	return marshal(v)
 }
-func (r *Repository) OpenCash(ctx context.Context, c, b, key, actor, initial string) (json.RawMessage, error) {
-	v, e := r.q.AbrirCaja(ctx, db.AbrirCajaParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), ActorID: id(actor), SaldoInicial: initial})
+func (r *Repository) CashBoxes(ctx context.Context, c, b string) (json.RawMessage, error) {
+	v, e := r.q.CajasSucursal(ctx, db.CajasSucursalParams{ComercioID: id(c), SucursalID: id(b)})
+	if e != nil {
+		return nil, database.ApplicationError(e)
+	}
+	return v, nil
+}
+func (r *Repository) OpenCash(ctx context.Context, c, b, key, actor, initial string, box *string) (json.RawMessage, error) {
+	v, e := r.q.AbrirCaja(ctx, db.AbrirCajaParams{ID: id(key), ComercioID: id(c), SucursalID: id(b), ActorID: id(actor), SaldoInicial: initial, CajaID: nullableID(box)})
 	if e != nil {
 		return nil, conflictOnMissing(e, "Ya hay una caja abierta o no existe una caja habilitada")
 	}

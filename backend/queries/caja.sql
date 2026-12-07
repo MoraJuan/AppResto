@@ -1,11 +1,15 @@
 -- name: CajaActual :one
 SELECT coalesce((SELECT jsonb_build_object('id',ss.id,'sesion_id',ss.id,'caja_id',c.id,'nombre',c.nombre,'abierta_en',ss.abierta_en,'saldo_inicial',ss.saldo_inicial::text,'efectivo_esperado',(ss.saldo_inicial+coalesce((SELECT sum(md.importe_firmado) FROM movimiento_dinero md WHERE md.sesion_caja_id=ss.id AND md.medio_clase_snapshot='efectivo'),0))::text,'version',ss.version) FROM sesion_caja ss JOIN caja c ON c.comercio_id=ss.comercio_id AND c.sucursal_id=ss.sucursal_id AND c.id=ss.caja_id WHERE ss.comercio_id=sqlc.arg(comercio_id)::uuid AND ss.sucursal_id=sqlc.arg(sucursal_id)::uuid AND ss.cerrada_en IS NULL ORDER BY ss.abierta_en DESC LIMIT 1),'null'::jsonb);
 
+-- name: CajasSucursal :one
+SELECT jsonb_build_object('cajas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'nombre',c.nombre,'activo',c.activo) ORDER BY c.nombre,c.id) FROM caja c WHERE c.comercio_id=sqlc.arg(comercio_id)::uuid AND c.sucursal_id=sqlc.arg(sucursal_id)::uuid),'[]'::jsonb));
+
 -- name: AbrirCaja :one
 INSERT INTO sesion_caja(id,comercio_id,sucursal_id,caja_id,abierta_por_id,saldo_inicial,dia_operativo)
 SELECT sqlc.arg(id)::uuid,sqlc.arg(comercio_id)::uuid,sqlc.arg(sucursal_id)::uuid,c.id,sqlc.arg(actor_id)::uuid,sqlc.arg(saldo_inicial)::text::numeric,
  CASE WHEN (now() AT TIME ZONE s.zona_horaria)::time<s.corte_dia_operativo THEN (now() AT TIME ZONE s.zona_horaria)::date-1 ELSE (now() AT TIME ZONE s.zona_horaria)::date END
 FROM caja c JOIN sucursal s ON s.comercio_id=c.comercio_id AND s.id=c.sucursal_id WHERE c.comercio_id=sqlc.arg(comercio_id)::uuid AND c.sucursal_id=sqlc.arg(sucursal_id)::uuid AND c.activo
+AND (sqlc.narg(caja_id)::uuid IS NULL OR c.id=sqlc.narg(caja_id)::uuid)
 AND NOT EXISTS(SELECT 1 FROM sesion_caja ss WHERE ss.comercio_id=c.comercio_id AND ss.sucursal_id=c.sucursal_id AND ss.caja_id=c.id AND ss.cerrada_en IS NULL)
 ORDER BY c.nombre,c.id LIMIT 1
 RETURNING jsonb_build_object('id',id,'sesion_id',id,'caja_id',caja_id,'abierta_en',abierta_en,'saldo_inicial',saldo_inicial::text,'efectivo_esperado',saldo_inicial::text,'version',version);

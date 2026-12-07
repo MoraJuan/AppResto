@@ -41,6 +41,7 @@ func (s *business) orderRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET "+base+"/comandas", s.orderProtected(false, s.listCommands))
 	m.HandleFunc("PATCH "+base+"/comandas/{id}/items/{item_id}", s.orderProtected(true, s.updateKitchenState))
 	m.HandleFunc("GET "+base+"/caja/actual", s.orderProtected(false, s.currentCash))
+	m.HandleFunc("GET "+base+"/caja/cajas", s.orderProtected(false, s.listCashBoxes))
 	m.HandleFunc("GET "+base+"/caja/sesiones", s.orderProtected(false, s.listCashSessions))
 	m.HandleFunc("GET "+base+"/caja/sesiones/{id}", s.orderProtected(false, s.getCashSession))
 	m.HandleFunc("POST "+base+"/caja/abrir", s.orderProtected(true, s.openCash))
@@ -291,9 +292,14 @@ func (s *business) currentCash(ctx context.Context, o *orders.Operation, _ scope
 	v, e := o.CurrentCash(ctx)
 	return v, 200, e
 }
+func (s *business) listCashBoxes(ctx context.Context, o *orders.Operation, _ scope, _ http.ResponseWriter, _ *http.Request) (any, int, error) {
+	v, e := o.CashBoxes(ctx)
+	return v, 200, e
+}
 func (s *business) openCash(ctx context.Context, o *orders.Operation, _ scope, w http.ResponseWriter, r *http.Request) (any, int, error) {
 	var q struct {
-		Initial string `json:"saldo_inicial"`
+		Initial string  `json:"saldo_inicial"`
+		Box     *string `json:"caja_id"`
 	}
 	if e := decode(w, r, &q); e != nil {
 		return nil, 0, e
@@ -302,7 +308,7 @@ func (s *business) openCash(ctx context.Context, o *orders.Operation, _ scope, w
 	if e != nil {
 		return nil, 0, e
 	}
-	return executeRequiredIdempotent(ctx, w, r, o, func() (any, int, error) { v, x := o.OpenCash(ctx, id, q.Initial); return v, 201, x })
+	return executeRequiredIdempotent(ctx, w, r, o, func() (any, int, error) { v, x := o.OpenCash(ctx, id, q.Initial, q.Box); return v, 201, x })
 }
 func (s *business) closeCash(ctx context.Context, o *orders.Operation, _ scope, w http.ResponseWriter, r *http.Request) (any, int, error) {
 	var q struct {

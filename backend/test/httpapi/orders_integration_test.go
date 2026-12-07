@@ -302,6 +302,7 @@ func testOrders(t *testing.T, _ http.Handler, ap *pgxpool.Pool) {
 	// A competing tenant context cannot create an order for this commerce through the service.
 	otherClient := login(t, h, "orders-other@example.test")
 	status(t, request(h, otherClient, "GET", branch+"/pedidos", nil, false), 403)
+	testCashBoxes(t, h, ap, otherClient, c, "/api/v1/comercios/"+other.ComercioID+"/sucursales/"+other.SucursalID)
 	testCancellationFlow(t, h, ap, c, branch, variant)
 	testDiningFlow(t, h, ap, c, branch, variant)
 	testAccountsTransferFlow(t, h, ap, c, branch, variant)
