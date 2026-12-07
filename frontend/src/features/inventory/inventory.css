@@ -1,1 +1,234 @@
-﻿.inv-page{--inv-ink:#162a32;--inv-muted:#61737a;--inv-line:#dce5e5;--inv-soft:#f3f7f6;--inv-green:#145b49;color:var(--inv-ink);display:grid;gap:20px}.inv-heading,.inv-section-title{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}.inv-heading h1,.inv-section-title h2{margin:4px 0;font-size:clamp(1.5rem,2.2vw,2rem);letter-spacing:-.035em}.inv-heading p,.inv-section-title p{margin:0;color:var(--inv-muted)}.inv-eyebrow{font-size:.69rem;font-weight:750;letter-spacing:.12em;color:#688078}.inv-primary,.inv-secondary{border:0;border-radius:8px;padding:10px 15px;font:inherit;font-weight:700;cursor:pointer;min-height:42px}.inv-primary{background:var(--inv-green);color:white}.inv-secondary{background:#e8f0ee;color:#24493e}.inv-primary:disabled,.inv-secondary:disabled{opacity:.55;cursor:wait}.inv-tabs{display:flex;gap:5px;border-bottom:1px solid var(--inv-line);overflow:auto}.inv-tabs button{border:0;border-bottom:3px solid transparent;background:transparent;padding:12px 17px;color:#576a70;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}.inv-tabs button[aria-current=page]{color:var(--inv-green);border-bottom-color:var(--inv-green)}.inv-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.inv-toolbar label,.inv-page label{display:grid;gap:6px;font-size:.83rem;font-weight:650;color:#354b51}.inv-toolbar input,.inv-toolbar select,.inv-page input,.inv-page select,.inv-page textarea{min-height:40px;border:1px solid #ccd9d8;border-radius:7px;background:white;padding:8px 10px;color:var(--inv-ink);font:inherit}.inv-toolbar input{min-width:min(360px,75vw)}.inv-toolbar select{min-width:180px}.inv-summary{display:flex;align-items:baseline;gap:10px;padding:13px 16px;background:var(--inv-soft);border:1px solid var(--inv-line);border-radius:9px}.inv-summary strong{font-size:1.35rem}.inv-summary span{color:#43595e}.inv-summary .inv-summary-note{margin-left:auto;color:var(--inv-muted);font-size:.82rem}.inv-table-wrap{overflow:auto;border:1px solid var(--inv-line);border-radius:10px;background:white}.inv-table{width:100%;border-collapse:collapse;min-width:700px;font-size:.9rem}.inv-table th,.inv-table td{padding:11px 13px;text-align:left;border-bottom:1px solid #e9eeee;vertical-align:middle}.inv-table th{background:#f5f8f7;color:#5c7074;font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;white-space:nowrap}.inv-table tbody tr:last-child td{border-bottom:0}.inv-table td strong,.inv-table td small{display:block}.inv-table td small{margin-top:3px;color:var(--inv-muted)}.inv-number{text-align:right!important;font-variant-numeric:tabular-nums;font-weight:700}.inv-empty,.inv-info{padding:18px;color:var(--inv-muted)}.inv-section-title{margin-top:10px;align-items:center}.inv-section-title h2{font-size:1.3rem}.inv-link{border:0;background:transparent;color:#155e4b;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}.inv-inline-form,.inv-recipe-form{display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:12px;padding:16px;border:1px solid var(--inv-line);border-radius:10px;background:#f8faf9}.inv-inline-form p,.inv-recipe-form>p{grid-column:1/-1;margin:0;color:var(--inv-muted);font-size:.84rem}.inv-inline-form button{align-self:end}.inv-success{margin:0;padding:10px 13px;border-radius:7px;background:#e7f5ec;color:#14563b}.inv-recipe-form{grid-template-columns:1fr;gap:11px}.inv-recipe-form h2{margin:0;font-size:1.15rem}.inv-recipe-form>label{max-width:560px}.inv-recipe-add{display:grid;grid-template-columns:minmax(180px,1fr) minmax(130px,.5fr) auto;align-items:end;gap:10px}.inv-recipe-lines{margin:0;padding:0;list-style:none;display:grid;gap:5px}.inv-recipe-lines li{display:flex;justify-content:space-between;padding:7px 10px;border-radius:6px;background:white}.inv-recipe-lines button{border:0;background:none;color:#155e4b;text-decoration:underline;cursor:pointer}.inv-error{margin:0;color:#9f2e24}.inv-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px;background:#0c202b80}.inv-dialog{width:min(520px,100%);max-height:min(90vh,800px);overflow:auto;padding:22px;border-radius:13px;background:#fff;box-shadow:0 20px 70px #0c202b40}.inv-dialog h2{margin:0 0 14px}.inv-dialog form{display:grid;gap:12px}.inv-dialog fieldset{border:0;margin:0;padding:0;display:grid;gap:12px}.inv-dialog textarea,.parties-page textarea{min-height:76px;resize:vertical}.inv-dialog p{margin:0;color:var(--inv-muted);font-size:.84rem}.inv-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}@media(max-width:680px){.inv-heading,.inv-section-title{align-items:flex-start;flex-direction:column}.inv-heading>.inv-primary{width:100%}.inv-summary{flex-wrap:wrap}.inv-summary .inv-summary-note{width:100%;margin-left:0}.inv-inline-form{grid-template-columns:1fr}.inv-recipe-add{grid-template-columns:1fr}.inv-table{min-width:650px}}
+/* Layout-only rules for the inventory screen. Colours, buttons, tabs and
+   tables come from the shared classes in app/styles.css. */
+
+.inventory-page {
+  min-width: 0;
+}
+
+.inventory-page > .notice {
+  margin: 0;
+}
+
+.inventory-page label {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.inventory-page :is(input, select, textarea) {
+  margin: 0;
+  font-weight: 400;
+}
+
+.inventory-page .text-button {
+  min-height: 44px;
+}
+
+.inventory-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.inventory-section-heading h2 {
+  margin: 0;
+}
+
+.inventory-section-heading .eyebrow {
+  margin-bottom: var(--space-1);
+}
+
+.inventory-section-heading p {
+  margin: var(--space-1) 0 0;
+}
+
+.inventory-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.inventory-summary strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-summary-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+/* financial-table right-aligns its last three columns; inventory tables
+   mark numeric columns explicitly with .number instead. */
+.financial-table.inventory-table :is(th, td):nth-child(n) {
+  text-align: left;
+  vertical-align: middle;
+}
+
+.financial-table.inventory-table :is(th, td).number:nth-child(n) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.financial-table.inventory-table td:nth-child(n) {
+  white-space: normal;
+}
+
+.inventory-table td strong,
+.inventory-table td small {
+  display: block;
+}
+
+.inventory-table td small {
+  margin-top: var(--space-1);
+  color: var(--muted);
+}
+
+.inventory-table td .badge {
+  display: inline-flex;
+}
+
+.inventory-empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--muted);
+}
+
+.inventory-minimum-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inventory-page .inventory-minimum-form input {
+  width: 100px;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.inventory-load-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2);
+}
+
+.inventory-inline-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(160px, 1fr));
+  gap: var(--space-3);
+}
+
+.inventory-inline-form .button {
+  align-self: end;
+}
+
+.inventory-inline-form p,
+.inventory-recipe-form > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: .84rem;
+}
+
+.inventory-recipe-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.inventory-recipe-form h2 {
+  margin: 0;
+}
+
+.inventory-recipe-form > label {
+  max-width: 560px;
+}
+
+.inventory-recipe-form > .button,
+.inventory-recipe-form > .notice {
+  justify-self: start;
+  margin: 0;
+}
+
+.inventory-recipe-add {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(130px, .5fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.inventory-recipe-lines {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-recipe-lines li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}
+
+.inventory-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgb(15 23 42 / 50%);
+}
+
+.inventory-dialog {
+  width: min(520px, 100%);
+  max-height: min(90vh, 800px);
+  overflow: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 24px 80px rgb(15 23 42 / 18%);
+}
+
+.inventory-dialog h2 {
+  margin: 0 0 var(--space-4);
+}
+
+.inventory-dialog form,
+.inventory-dialog fieldset {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.inventory-dialog p {
+  margin: 0;
+  font-size: .84rem;
+}
+
+@media (max-width: 680px) {
+  .inventory-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .inventory-summary-note {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .inventory-inline-form,
+  .inventory-recipe-add {
+    grid-template-columns: 1fr;
+  }
+}

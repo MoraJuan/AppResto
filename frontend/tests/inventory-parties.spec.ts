@@ -43,14 +43,14 @@ test('S11 inventario y partes persisten receta, stock, cliente, proveedor y rece
   await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
 
   await page.getByRole('link', { name: 'Stock', exact: true }).click()
-  await page.getByRole('button', { name: 'Insumos', exact: true }).click()
-  const ingredientForm = page.locator('.inv-inline-form')
+  await page.getByRole('tab', { name: 'Insumos', exact: true }).click()
+  const ingredientForm = page.locator('.inventory-inline-form')
   await ingredientForm.getByLabel('Nombre').fill('S11 Harina')
   await ingredientForm.getByLabel('Unidad base').fill('kg')
   await ingredientForm.getByLabel('Stock mínimo').fill('1')
   await ingredientForm.getByRole('button', { name: 'Crear insumo', exact: true }).click()
   await expect(page.getByText('Insumo creado.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Stock', exact: true }).click()
+  await page.getByRole('tab', { name: 'Stock', exact: true }).click()
   await page.getByRole('button', { name: 'Registrar movimiento', exact: true }).click()
   await selectByText(page, 'Artículo de stock', 'S11 Harina')
   await page.getByLabel('Cantidad', { exact: true }).fill('4')
@@ -59,7 +59,7 @@ test('S11 inventario y partes persisten receta, stock, cliente, proveedor y rece
   await expect(page.getByText('Movimiento registrado en el libro.', { exact: true })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'S11 Harina' })).toContainText('4')
 
-  await page.getByRole('button', { name: 'Recetas', exact: true }).click()
+  await page.getByRole('tab', { name: 'Recetas', exact: true }).click()
   await selectByText(page, 'Producto y variante', 'S11 Plato preparado')
   await selectByText(page, 'Ingrediente', 'S11 Harina')
   await page.getByLabel('Cantidad por unidad').fill('0.125')
@@ -67,7 +67,7 @@ test('S11 inventario y partes persisten receta, stock, cliente, proveedor y rece
   await page.getByRole('button', { name: 'Guardar nueva versión', exact: true }).click()
   await expect(page.getByText('Nueva versión de receta creada.', { exact: true })).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Recetas', exact: true }).click()
+  await page.getByRole('tab', { name: 'Recetas', exact: true }).click()
   await expect(page.getByRole('row').filter({ hasText: 'S11 Plato preparado' })).toContainText('v1')
   await expect(page.getByRole('row').filter({ hasText: 'S11 Plato preparado' })).toContainText('S11 Harina')
 
@@ -81,7 +81,7 @@ test('S11 inventario y partes persisten receta, stock, cliente, proveedor y rece
   await page.getByRole('button', { name: 'S11 Cliente' }).click()
   await expect(page.getByRole('heading', { name: 'S11 Cliente', exact: true })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Proveedores', exact: true }).click()
+  await page.getByRole('tab', { name: 'Proveedores', exact: true }).click()
   await page.getByText('Agregar proveedor', { exact: true }).click()
   const supplierForm = page.locator('.party-create').first().locator('form')
   await supplierForm.getByLabel('Nombre').fill('S11 Proveedor')
@@ -91,7 +91,7 @@ test('S11 inventario y partes persisten receta, stock, cliente, proveedor y rece
   await page.getByRole('button', { name: 'S11 Proveedor' }).click()
   await expect(page.getByRole('heading', { name: 'S11 Proveedor', exact: true })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Compras', exact: true }).click()
+  await page.getByRole('tab', { name: 'Compras', exact: true }).click()
   await selectByText(page, 'Proveedor', 'S11 Proveedor')
   await page.getByRole('button', { name: 'Nueva recepción', exact: true }).click()
   const receiveDialog = page.getByRole('dialog')
@@ -105,7 +105,7 @@ test('S11 inventario y partes persisten receta, stock, cliente, proveedor y rece
   await expect(page.getByText('Recepción registrada y stock actualizado.', { exact: true })).toBeVisible()
   await expect(page.getByText('S11-RECEPCION-1')).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Compras', exact: true }).click()
+  await page.getByRole('tab', { name: 'Compras', exact: true }).click()
   await selectByText(page, 'Proveedor', 'S11 Proveedor')
   await expect(page.getByRole('button', { name: /S11-RECEPCION-1/ })).toBeVisible()
 

@@ -1,1 +1,44 @@
-.customer-selector{display:grid;gap:8px;max-width:440px}.customer-selector label{display:grid;gap:6px;font-size:.83rem;font-weight:650;color:#354b51}.customer-selector input,.customer-selector select{min-height:40px;border:1px solid #ccd9d8;border-radius:7px;background:white;padding:8px 10px;color:#172d35;font:inherit}.customer-selector-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.customer-selector-actions span{font-size:.78rem;color:#64777b}.customer-selector-button{border:0;border-radius:8px;min-height:40px;padding:9px 13px;background:#e8f0ee;color:#24493e;font:inherit;font-weight:700;cursor:pointer}.customer-selector-button:disabled{opacity:.55;cursor:wait}.customer-selector .loading{padding:6px 0}.customer-selector .notice{margin:0}
+/* Layout-only rules for the order customer selector. Buttons use the shared
+   .button and .text-button classes from app/styles.css. */
+
+.customer-selector {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 440px;
+}
+
+.customer-selector label {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.customer-selector :is(input, select) {
+  margin: 0;
+  font-weight: 400;
+}
+
+.customer-selector .text-button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.customer-selector-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.customer-selector-actions span {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.customer-selector .loading {
+  padding: var(--space-2) 0;
+}
+
+.customer-selector .notice {
+  margin: 0;
+}

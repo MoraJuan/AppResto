@@ -50,8 +50,8 @@ export function CustomerSelector({ commerceId, branchId, orderId, customerId, on
       {customerId && !customers.data.items.some(item => item.id === customerId) && <option value={customerId}>{current?.nombre ?? 'Cliente asignado'}</option>}
       {customers.data.items.map((customer: Customer) => <option key={customer.id} value={customer.id}>{customer.nombre}{customer.telefono ? ` · ${customer.telefono}` : ''}{!customer.activo ? ' · Inactivo' : ''}</option>)}
     </select>
-    {customers.data.siguiente_cursor && <button type="button" className="customer-selector-more" disabled={customers.loadingMore} onClick={() => void customers.loadMore()}>{customers.loadingMore ? 'Cargando…' : 'Cargar más clientes'}</button>}
-    <div className="customer-selector-actions"><span>{customerId ? `Asignado: ${current?.nombre ?? 'cliente actual'}` : 'La asignación guarda una copia de nombre y teléfono.'}</span><button className="customer-selector-button" disabled={busy || selection === (customerId ?? '')}>{busy ? 'Guardando…' : 'Guardar cliente'}</button></div></>}
+    {customers.data.siguiente_cursor && <button type="button" className="text-button" disabled={customers.loadingMore} onClick={() => void customers.loadMore()}>{customers.loadingMore ? 'Cargando…' : 'Cargar más clientes'}</button>}
+    <div className="customer-selector-actions"><span>{customerId ? `Asignado: ${current?.nombre ?? 'cliente actual'}` : 'La asignación guarda una copia de nombre y teléfono.'}</span><button className="button secondary" disabled={busy || selection === (customerId ?? '')}>{busy ? 'Guardando…' : 'Guardar cliente'}</button></div></>}
     {error && <ErrorNotice message={error} />}
   </form>
 }

@@ -181,7 +181,7 @@ test('recetas usa productos e insumos reales y crea una versión inmutable con e
     return route.fulfill({ json: { items: [], siguiente_cursor: null } })
   })
   await mountFeature(page, '/src/features/inventory/InventoryPage.tsx', 'InventoryPage', 'stock')
-  await page.getByRole('button', { name: 'Recetas' }).click()
+  await page.getByRole('tab', { name: 'Recetas' }).click()
   await page.getByLabel('Producto y variante').selectOption('variant-1')
   await page.getByLabel('Ingrediente').selectOption('ingredient-1')
   await page.getByLabel('Cantidad por unidad').fill('0.125')
@@ -219,7 +219,7 @@ test('fichas y recepción conectan clientes, proveedores y stock sin registrar p
   await expect(page.getByText('Ficha de cliente actualizada.')).toBeVisible()
   await expect(page.getByText('Venta 52')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Compras' }).click()
+  await page.getByRole('tab', { name: 'Compras' }).click()
   await page.getByRole('button', { name: 'Nueva recepción' }).last().click()
   await page.getByLabel('Proveedor').last().selectOption('supplier-1')
   await page.getByLabel('Número de documento').fill('FC B 2')
