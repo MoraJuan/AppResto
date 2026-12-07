@@ -1,40 +1,213 @@
 # App Resto
 
-Backend Go y frontend web de organización, acceso y catálogo gastronómico por sucursal, basados en [Docs/Base.md](Docs/Base.md). Ver [frontend: funciones e inicio](frontend/README.md).
+[![CI](https://github.com/MoraJuan/AppResto/actions/workflows/ci.yml/badge.svg)](https://github.com/MoraJuan/AppResto/actions/workflows/ci.yml)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+![Go 1.25](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-## Preparar el entorno en PowerShell
+Software de gestión gastronómica multi-comercio: una sola plataforma para administrar varios restaurantes, cada uno con sus sucursales, empleados, catálogo, mesas, cocina, caja y stock.
 
-Requisito: Docker Desktop iniciado con contenedores Linux. No hace falta instalar Go en Windows. Desde la raíz:
+El backend es un monolito modular en Go sobre PostgreSQL con aislamiento por comercio mediante Row-Level Security. El frontend es una aplicación React servida bajo el mismo origen que la API.
+
+![Vista de escritorio de App Resto](frontend/ui-review/1440-desktop.png)
+
+## Contenido
+
+- [Funcionalidades](#funcionalidades)
+- [Stack](#stack)
+- [Inicio rápido](#inicio-rápido)
+- [Configuración](#configuración)
+- [Primeros pasos en la aplicación](#primeros-pasos-en-la-aplicación)
+- [Desarrollo](#desarrollo)
+- [Pruebas](#pruebas)
+- [Arquitectura](#arquitectura)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Seguridad](#seguridad)
+- [Operación](#operación)
+- [Estado del proyecto y alcance](#estado-del-proyecto-y-alcance)
+- [Documentación](#documentación)
+- [Contribuir](#contribuir)
+- [Licencia](#licencia)
+
+## Funcionalidades
+
+**Administración del comercio**
+
+- Datos del comercio (nombre, razón social, CUIT), sucursales y empleados.
+- Roles fijos: `propietario`, `encargado`, `cajero`, `mozo` y `cocina`. Los permisos se comprueban en cada solicitud.
+- Cambio de contraseña desde la propia cuenta.
+
+**Operación por sucursal**
+
+- **Catálogo**: categorías, productos elaborados o de reventa, presentaciones y modificadores compartidos por el comercio; precios y disponibilidad propios de cada sucursal.
+- **Salones y mesas**: plano configurable con posiciones persistentes y panel lateral de atención (comensales, contacto, camarero).
+- **Pedidos**: salón, mostrador y retiro, con rondas o comandas independientes, borrador guardado en el servidor y traslado de cuentas.
+- **Cocina**: cola digital de comandas con estados de preparación y entrega.
+- **Caja y cobros**: sesiones de caja, pagos parciales y combinados, medios de pago configurables, reembolsos y gastos.
+- **Ventas**: detalle de ventas y pagos confirmados.
+- **Inventario**: stock, insumos y recetas.
+- **Clientes, proveedores y compras**, con recepción de mercadería.
+- **Sincronización en vivo**: las pantallas se actualizan a partir de los eventos del comercio, sin recargar.
+
+**Panel de plataforma (SaaS)**
+
+- Acceso separado en `/plataforma` para el dueño de la plataforma.
+- Alta de comercios, vinculación de propietarios y suspensión o reactivación con motivo. Suspender un comercio conserva sus datos.
+
+Todas las escrituras quedan auditadas y aceptan `Idempotency-Key`, así que un reintento de red no duplica un pedido ni un cobro.
+
+## Stack
+
+| Capa | Tecnología |
+|---|---|
+| Backend | Go 1.25 (`net/http`), pgx v5 |
+| Base de datos | PostgreSQL 17.6 con Row-Level Security |
+| Migraciones y consultas | [goose](https://github.com/pressly/goose) v3.24.3, [sqlc](https://sqlc.dev) 1.29.0 |
+| Frontend | React 19, React Router 7, TypeScript, Vite |
+| Servidor web | Nginx sin privilegios, como proxy de `/api` |
+| Pruebas | `go test` (unitarias e integración), Playwright con axe-core |
+| Infraestructura | Docker Compose; imágenes fijadas por digest, runtime distroless |
+| CI | GitHub Actions |
+
+## Inicio rápido
+
+### Requisitos
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) con contenedores Linux.
+- No hace falta instalar Go: todo el tooling del backend corre en el contenedor `tools`.
+- Node 22.12 o superior solo si vas a desarrollar el frontend fuera de Docker.
+
+### Levantar el entorno
+
+Desde la raíz del repositorio, en PowerShell:
 
 ```powershell
-# Solo la primera vez: no sobrescribir un .env ya configurado.
+# Solo la primera vez. No pises un .env que ya configuraste.
 Copy-Item .env.example .env
 
 docker compose up -d --wait postgres
 docker compose build tools
 docker compose run --rm --no-deps tools go run ./cmd/admin provision-db
 docker compose run --rm --no-deps tools goose up
-docker compose run --rm --no-deps tools sqlc generate
-docker compose up --build -d --wait api
+docker compose --profile web up --build -d --wait api web
 ```
 
-La API usa `DATABASE_URL` con el rol restringido `app_resto_app`. Los comandos administrativos y goose usan `ADMIN_DATABASE_URL`. La API no recibe credenciales administrativas. `APP_DB_PASSWORD` debe coincidir con la contraseña escapada en `DATABASE_URL`; `provision-db` crea o actualiza ese rol sin modificar el volumen. Las migraciones se ejecutan explícitamente, antes de iniciar la API.
+Qué hace cada paso:
 
-`.env` está excluido de Git. Los valores de `.env.example` son para desarrollo local. Al actualizar desde la primera etapa, conservar la antigua URL administrativa como `ADMIN_DATABASE_URL`, agregar `APP_DB_PASSWORD` y cambiar `DATABASE_URL` al usuario `app_resto_app`. No cambiar las credenciales iniciales de PostgreSQL para reutilizar su volumen.
+1. Arranca PostgreSQL (sin puerto expuesto al host).
+2. Construye la imagen con Go, goose y sqlc.
+3. `provision-db` crea o actualiza el rol restringido `app_resto_app` que usa la API.
+4. Aplica las migraciones. Se ejecutan siempre de forma explícita, antes de iniciar la API.
+5. Levanta la API y la interfaz web.
 
-`HTTP_PORT` publica la API solo en localhost. PostgreSQL no expone puerto en Windows. `APP_ENV=development` permite HTTP local; `production` exige orígenes HTTPS y activa cookie Secure. `ALLOWED_ORIGINS` contiene orígenes exactos separados por comas, sin ruta ni barra final. Ajustarlo si se cambia el puerto. `SESSION_TTL` usa `24h` y admite de `5m` a `168h`.
+Abrí **http://localhost:5173**. La API queda en http://localhost:8080.
 
-## Crear un comercio y su propietario
+La instalación arranca vacía: no hay usuarios ni datos de ejemplo. Para entrar, creá un comercio con su propietario (siguiente sección).
+
+## Primeros pasos en la aplicación
+
+### Crear un comercio y su propietario
 
 ```powershell
 docker compose run --rm tools go run ./cmd/admin alta --comercio "Mi Restaurante" --slug mi-restaurante --sucursal Principal --nombre "Nombre del propietario" --email propietario@example.com
 ```
 
-El comando pide la contraseña por entrada estándar, sin eco cuando tiene terminal. No pasarla como argumento ni dejarla escrita en el historial. Un usuario nuevo requiere nombre y contraseña de al menos 12 caracteres, máximo 256 bytes. Si el email ya existe y está activo, se reutiliza su identidad y no se solicita contraseña ni se modifican sus datos; `--nombre` puede omitirse.
+El comando pide la contraseña por entrada estándar, sin eco. No la pases como argumento. Debe tener entre 12 caracteres y 256 bytes. Si el email ya existe y está activo, se reutiliza esa identidad sin pedir contraseña y `--nombre` se puede omitir.
 
-El alta crea comercio, primera sucursal, propietario y tres registros de auditoría en una sola transacción. Devuelve sus identificadores JSON. Por defecto usa ARS, `America/Argentina/Buenos_Aires` y corte operativo `00:00`; se pueden indicar `--moneda`, `--zona-horaria` y `--corte`. No crea datos de demostración automáticamente.
+El alta crea comercio, primera sucursal, propietario y sus registros de auditoría en una sola transacción, y devuelve los identificadores en JSON. Por defecto usa ARS, `America/Argentina/Buenos_Aires` y corte operativo a las `00:00`; se cambian con `--moneda`, `--zona-horaria` y `--corte`.
 
-## Probar login y acceso
+Después, el propietario da de alta a sus empleados desde **Empleados**, con rol y contraseña inicial.
+
+### Crear el administrador de la plataforma
+
+```powershell
+docker compose run --rm tools go run ./cmd/admin crear-plataforma --nombre "Administrador de plataforma" --email admin@example.com
+```
+
+Ingresa en **http://localhost:5173/plataforma**. Es una cuenta independiente de las de comercio. No hay credenciales predeterminadas y la API pública no permite crear administradores.
+
+### Recorrido típico
+
+1. Elegí el comercio y entrá a una sucursal activa con **Abrir software**.
+2. Cargá categorías y productos en **Catálogo** y fijá precios para la sucursal.
+3. Configurá el plano en **Salones y mesas**.
+4. Abrí la caja en **Caja**.
+5. Desde **Mesas**, abrí una atención, armá el borrador y confirmá la ronda; aparece en **Cocina**.
+6. En **Cobros**, confirmá la cuenta y registrá los pagos. Con saldo cero la mesa se libera.
+
+El flujo completo está documentado en [Docs/Flujo_Mesas_Pedidos.md](Docs/Flujo_Mesas_Pedidos.md).
+
+## Configuración
+
+Las variables se leen de `.env` (excluido de Git). Los valores de [.env.example](.env.example) sirven solo para desarrollo local.
+
+| Variable | Uso | Por defecto |
+|---|---|---|
+| `HTTP_PORT` | Puerto de la API, publicado solo en `127.0.0.1` | `8080` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Inicialización del contenedor PostgreSQL | — |
+| `ADMIN_DATABASE_URL` | Conexión administrativa. Solo la usan `tools` y goose, nunca la API | — |
+| `DATABASE_URL` | Conexión de la API con el rol restringido `app_resto_app` | — |
+| `APP_DB_PASSWORD` | Contraseña de `app_resto_app`; debe coincidir con la de `DATABASE_URL` | — |
+| `APP_ENV` | `development` permite HTTP local; `production` exige HTTPS y cookie `Secure` | `development` |
+| `ALLOWED_ORIGINS` | Orígenes exactos separados por coma, sin ruta ni barra final | `http://localhost:8080,http://localhost:5173,http://127.0.0.1:5173` |
+| `SESSION_TTL` | Duración absoluta de la sesión, entre `5m` y `168h` | `24h` |
+| `TRUSTED_PROXIES` | IPs o CIDR cuyo `X-Forwarded-For` se acepta como IP del cliente | `172.30.240.10` (nginx de `web`) |
+
+Notas:
+
+- Si cambiás un puerto, agregá el origen nuevo a `ALLOWED_ORIGINS` y recreá la API.
+- No cambies las credenciales iniciales de PostgreSQL si querés reutilizar el volumen existente.
+- En producción, poné en `TRUSTED_PROXIES` la IP del proxy que esté delante de la API.
+
+## Desarrollo
+
+### Servicios de Compose
+
+| Servicio | Perfil | Descripción |
+|---|---|---|
+| `postgres` | — | Base de desarrollo con volumen persistente |
+| `api` | — | API Go, puerto 8080 en localhost |
+| `web` | `web` | Build del frontend servido por Nginx en 5173 |
+| `tools` | `tools` | Go, goose y sqlc con el código montado |
+| `postgres-test` | `tests` | Base desechable en tmpfs para integración |
+
+### Frontend con recarga en caliente
+
+Con PostgreSQL y la API corriendo, y el contenedor `web` detenido para liberar el 5173:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Vite redirige `/api` a `http://127.0.0.1:8080`. Si la API usa otro puerto, definí `API_PROXY_TARGET` antes de iniciar.
+
+### Cambios de base de datos
+
+1. Agregá una migración nueva en [backend/migrations](backend/migrations) (formato goose, numerada).
+2. Escribí o modificá las consultas en [backend/queries](backend/queries).
+3. Regenerá el código y aplicá:
+
+```powershell
+docker compose run --rm --no-deps tools sqlc generate
+docker compose run --rm --no-deps tools goose up
+```
+
+No edites a mano `backend/internal/database/generated`: CI corre `sqlc diff` y falla si el código generado no coincide con las consultas.
+
+### Contrato de la API
+
+El contrato está en [backend/api/openapi.yaml](backend/api/openapi.yaml). Algunas reglas generales:
+
+- Base `/api/v1`. JSON de hasta 32 KiB; los campos desconocidos se rechazan.
+- `PATCH` limpia campos opcionales con `null`.
+- Dinero y cantidades viajan como texto decimal, nunca como `float`.
+- No hay CORS: el frontend consume la API desde el mismo origen. Postman y otros clientes deben enviar `Origin` y conservar la cookie de sesión.
+
+<details>
+<summary>Ejemplo: probar la API desde PowerShell</summary>
 
 ```powershell
 $origin = 'http://localhost:8080'
@@ -50,106 +223,149 @@ $writeHeaders = @{ Origin = $origin; 'X-CSRF-Token' = $login.csrf_token }
 Invoke-RestMethod "$origin/api/v1/comercios/$comercioId/sucursales" -WebSession $restoSession
 Invoke-RestMethod "$origin/api/v1/comercios/$comercioId/sucursales" -Method Post -WebSession $restoSession -Headers $writeHeaders -ContentType 'application/json' -Body (@{ nombre = 'Segunda sucursal' } | ConvertTo-Json)
 
-# Vincular un empleado cuya cuenta global ya existe:
-Invoke-RestMethod "$origin/api/v1/comercios/$comercioId/miembros" -Method Post -WebSession $restoSession -Headers $writeHeaders -ContentType 'application/json' -Body (@{ email = 'empleado@example.com'; rol = 'mozo' } | ConvertTo-Json)
-
 Invoke-RestMethod "$origin/api/v1/auth/logout" -Method Post -WebSession $restoSession -Headers $writeHeaders
 ```
 
-Para un empleado nuevo, `POST .../miembros` requiere además `nombre` y `password`; si ya existe, omitir ambos. Enviarlos para una cuenta existente devuelve `409` y conserva su identidad. Una pertenencia duplicada también devuelve `409`; se reactiva mediante PATCH. El propietario puede listar accesos, asignar `encargado`, `cajero`, `mozo` o `cocina` y desactivarlos; no puede modificar al propietario ni otorgar ese rol.
+Para vincular un empleado nuevo, `POST .../miembros` requiere `email`, `rol`, `nombre` y `password`. Si la cuenta ya existe, se envían solo `email` y `rol`; mandar los otros dos devuelve `409`.
 
-Los empleados consultan su comercio y sucursales activas; solo el propietario administra organización y accesos. Los permisos se comprueban en cada solicitud, sin quedar congelados en la cookie. `GET /api/v1/auth/session` devuelve usuario, comercios activos y el token CSRF cuando el cliente necesita recuperarlo. Toda escritura exige `Origin` autorizado, y las escrituras autenticadas también `X-CSRF-Token`.
-
-El contrato completo está en [backend/api/openapi.yaml](backend/api/openapi.yaml). Cuerpos JSON hasta 32 KiB, campos desconocidos rechazados. PATCH permite limpiar campos opcionales con `null`; los restantes campos no admiten valores nulos. No hay CORS: el frontend utiliza el mismo origen mediante proxy. Postman y otros clientes manuales también deben enviar `Origin` y conservar la cookie. Las listas de comercios de `/comercios` y `/auth/session` incluyen el rol vigente del usuario en cada comercio.
-
-## Interfaz web
-
-Después de aplicar las migraciones y crear un propietario, iniciar la interfaz desde la raíz:
-
-```powershell
-docker compose --profile web up --build -d --wait api web
-```
-
-Abrir **http://localhost:5173**. Incluye ingreso, selección de comercio, datos generales, sucursales y empleados. Desde una sucursal activa, **Entrar a la sucursal** abre el software gastronómico con su catálogo. Los propietarios administran organización y accesos; propietarios y encargados administran el catálogo, mientras los demás roles lo consultan. El alta inicial sigue siendo administrativa. No se agregan datos de ejemplo. Ver [desarrollo, estructura y pruebas del frontend](frontend/README.md).
-
-### Catálogo de cada sucursal
-
-La ruta `/comercios/:commerceId/sucursales/:branchId` muestra el comercio, la sucursal y el usuario actuales. Permite administrar categorías, productos elaborados o de reventa, presentaciones, precios y disponibilidad. Cada producto se crea junto con una presentación Estándar. Los formularios advierten qué cambios afectan a todas las sucursales.
-
-PostgreSQL es compartido: categorías, productos y variantes pertenecen al comercio; precios y disponibilidad pertenecen a cada sucursal. Crear una sucursal no copia ofertas. Una presentación sin oferta figura como **Sin configurar**. El precio debe ser positivo, admite cuatro decimales y se transmite como texto. La disponibilidad efectiva también requiere categoría, producto, presentación y sucursal activos. No se permite dejar un producto activo sin presentaciones activas.
-
-Aplicar la migración `00004_catalogo.sql` con `docker compose run --rm --no-deps tools goose up` antes de actualizar API y web. Las escrituras conservan auditoría y aislamiento por comercio. Mesas y pedidos se incorporan en S02 mediante la migración 00006; cocina, stock, caja, cobros y reportes siguen pendientes.
+</details>
 
 ## Pruebas
 
+### Backend
+
 ```powershell
-# Unitarias, detector de carreras y análisis estático:
+# Unitarias, detector de carreras y análisis estático
 docker compose run --rm --no-deps tools go test -race ./...
 docker compose run --rm --no-deps tools go vet ./...
 
-# Integración con PostgreSQL real, separado del volumen de desarrollo:
+# Integración contra PostgreSQL real, aislado del volumen de desarrollo
 docker compose --profile tests up -d --wait postgres-test
-docker compose run --rm --no-deps -e RUN_INTEGRATION=1 tools go test -race -count=1 ./...
+docker compose run --rm --no-deps -e RUN_INTEGRATION=1 tools go test -race -count=1 -p 1 ./...
 docker compose --profile tests stop postgres-test
-
-docker compose config --quiet
-docker compose run --rm --no-deps tools sqlc generate
 ```
 
-La integración exige host `postgres-test` y base `app_resto_test`, revierte/aplica migraciones y utiliza fixtures sintéticos. Nunca usa la base de desarrollo. Sus datos viven en tmpfs y se eliminan al detener el contenedor; una ejecución exitosa también limpia los fixtures. No ejecutar dos suites de integración simultáneamente sobre esa misma base de pruebas.
+La integración solo acepta el host `postgres-test` y la base `app_resto_test`, así que nunca toca la base de desarrollo. Revierte y aplica migraciones, usa fixtures sintéticos y guarda los datos en tmpfs.
 
-## Estado y detención
+### Frontend
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/health/live
-Invoke-RestMethod http://localhost:8080/health/ready
+cd frontend
+npm.cmd run build                                  # typecheck + build
+npx.cmd playwright install chromium
+npx.cmd playwright test -c playwright.mock.config.ts  # API simulada, sin Docker
+npm.cmd test                                       # end-to-end contra API y PostgreSQL reales
+```
+
+La suite end-to-end necesita Docker y los puertos 18080, 5174 y 5175 libres. Sus cuentas de prueba (por ejemplo `owner-web@example.test`) existen solo en `app_resto_test` mientras corre la suite; no sirven para entrar a una instalación local.
+
+> No corras la integración Go y la suite end-to-end al mismo tiempo: comparten la base desechable.
+
+### Integración continua
+
+[El workflow de CI](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`:
+
+- **Backend**: `go vet`, build y tests unitarios e integración contra PostgreSQL.
+- **sqlc**: verifica que el código generado esté al día.
+- **Frontend**: typecheck, build y Playwright con API simulada.
+
+## Arquitectura
+
+```text
+Navegador ──► Nginx (web) ──/api──► API Go ──► PostgreSQL
+               mismo origen           │         RLS por comercio
+                                      └─ worker de eventos (outbox)
+```
+
+- **Monolito modular.** Cada módulo (`auth`, `organization`, `catalog`, `orders`, `inventory`, `parties`, `platform`) define sus casos de uso y las interfaces de persistencia que consume. Los servicios no importan `net/http`, pgx ni tipos sqlc; los adaptadores PostgreSQL viven dentro de cada módulo y `bootstrap` es el único lugar que conecta implementaciones concretas.
+- **Una transacción por solicitud.** HTTP valida `Origin`, sesión y CSRF; luego se abre una transacción que fija usuario y comercio para las políticas RLS. Mutación, auditoría, evento e idempotencia se confirman juntas.
+- **Eventos.** La auditoría genera invalidaciones en una tabla outbox; un worker las publica y el frontend las consume para refrescar las pantallas.
+- **Dinero exacto.** `numeric(19,4)` para importes y `numeric(20,6)` para cantidades; identificadores UUIDv7 generados en Go.
+
+El detalle, con las reglas de dependencias y cómo sumar un módulo, está en [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md). El modelo de datos de partida está en [Docs/Base.md](Docs/Base.md).
+
+## Estructura del repositorio
+
+```text
+.
+├── backend/
+│   ├── api/              Contrato OpenAPI y contratos por dominio
+│   ├── cmd/api/          Proceso de la API
+│   ├── cmd/admin/        CLI administrativa (provision-db, alta, crear-plataforma)
+│   ├── internal/         Módulos de dominio, HTTP, base de datos y seguridad
+│   ├── migrations/       Migraciones goose
+│   ├── queries/          Consultas SQL fuente de sqlc
+│   └── test/             Pruebas unitarias e integración
+├── frontend/
+│   ├── src/app/          Rutas, composición y estilos globales
+│   ├── src/features/     Pantallas por dominio (auth, catalog, service, inventory…)
+│   ├── src/shared/       Cliente HTTP, hooks, UI y formato
+│   ├── tests/            Playwright contra la API real
+│   └── tests-mock/       Playwright con API simulada
+├── Docs/                 Modelo de datos, flujos, UI/UX y auditorías
+├── compose.yaml
+└── .env.example
+```
+
+## Seguridad
+
+- La API se conecta con un rol sin privilegios administrativos y, al arrancar, rechaza credenciales que los tengan.
+- Aislamiento entre comercios con Row-Level Security en PostgreSQL, además de la autorización en Go.
+- Contraseñas con Argon2id. Sesiones con cookie `HttpOnly` y `SameSite=Lax` (`Secure` en producción); en la base solo se guarda el hash del token.
+- Toda escritura exige un `Origin` permitido y, si está autenticada, `X-CSRF-Token`. El token CSRF vive en memoria del navegador, nunca en `localStorage`.
+- Límite de login: 5 intentos por email y 20 por IP cada 15 minutos. El contador es en memoria y se reinicia con el proceso.
+- Las contraseñas administrativas se ingresan por entrada estándar y no quedan en el historial de la terminal.
+
+Si encontrás una vulnerabilidad, no abras un issue público: escribile directamente al mantenedor por GitHub.
+
+## Operación
+
+```powershell
+Invoke-RestMethod http://localhost:8080/health/live    # el proceso responde
+Invoke-RestMethod http://localhost:8080/health/ready   # además, PostgreSQL está disponible
 docker compose ps
 docker compose logs api
-docker compose down
+docker compose down          # conserva el volumen de PostgreSQL
+docker compose down -v       # borra también los datos
 ```
 
-`down` conserva el volumen PostgreSQL; `down -v` lo elimina. La API dispone de diez segundos para cerrar HTTP ordenadamente; Compose espera quince. Si PostgreSQL cae después del arranque, readiness devuelve `503` y liveness permanece `200`. Al arrancar, la API valida que su rol de base sea restringido y rechaza credenciales administrativas.
+Si PostgreSQL cae, `ready` devuelve `503` y `live` sigue en `200`. La API tiene diez segundos para cerrar conexiones HTTP en curso. Los logs salen en JSON por stdout.
 
-No hay registro público, recuperación de contraseña, invitaciones por correo, transferencia de propiedad ni tokens móviles. La limitación de login cuenta todos los intentos: cinco por email normalizado y veinte por IP en quince minutos. Es memoria local de esta instancia, se reinicia con el proceso y no utiliza cabeceras de proxy como IP confiable.
+**Actualizar una instalación existente**: bajá los cambios, corré `goose up` y después reconstruí `api` y `web`. Las migraciones son aditivas y conservan los datos previos.
 
-[Detalles del backend](backend/README.md) · [Arquitectura modular](backend/ARCHITECTURE.md) · [Evidencia de verificación](backend/VERIFICACION.md)
+## Estado del proyecto y alcance
 
+El proyecto está en desarrollo activo. Lo que **no** incluye por ahora:
 
-## Cuentas de prueba
+- Registro público, recuperación de contraseña e invitaciones por correo.
+- Facturación fiscal: el ticket es interno y convive con el mecanismo fiscal del comercio.
+- Pasarelas de pago integradas (los cobros electrónicos se registran manualmente), impresoras y descuentos avanzados.
+- Reportes consolidados.
+- Clientes móviles nativos y modo offline.
 
-Estas cuentas son fixtures sintéticos de la suite Playwright. Solo se crean en la base temporal `app_resto_test` durante las pruebas; la suite los limpia al terminar. No son cuentas de la instalación local ni de producción.
+La planificación y los informes de estabilidad están en [Docs](Docs).
 
-| Correo | Contraseña de prueba | Rol | Comercio de prueba |
-|---|---|---|---|
-| `owner-web@example.test` | `web-test-password-12345` | Propietario | Resto Web Uno y Resto Web Dos |
-| `employee-web@example.test` | `web-test-password-12345` | Mozo | Resto Web Uno |
-| `other-web@example.test` | `web-test-password-12345` | Propietario | Resto Ajeno |
+## Documentación
 
-La aplicación no puede mostrar ni recuperar contraseñas de cuentas reales: conserva contraseñas con hash. En desarrollo no se crean usuarios por defecto; para obtener acceso, seguí [Crear un comercio y su propietario](#crear-un-comercio-y-su-propietario). Para empleados, el propietario crea el acceso desde la sección Empleados y define su rol y contraseña inicial.
-## Administración del SaaS
+| Documento | Contenido |
+|---|---|
+| [backend/README.md](backend/README.md) | Organización del backend, versiones fijadas y configuración en detalle |
+| [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md) | Módulos, dependencias, transacciones, idempotencia y eventos |
+| [backend/api/openapi.yaml](backend/api/openapi.yaml) | Contrato HTTP completo |
+| [frontend/README.md](frontend/README.md) | Pantallas, desarrollo con Node, estructura y pruebas del frontend |
+| [Docs/Base.md](Docs/Base.md) | Modelo de datos y convenciones |
+| [Docs/Flujo_Mesas_Pedidos.md](Docs/Flujo_Mesas_Pedidos.md) | Flujo de salones, atención, cocina y cobros |
+| [Docs/UI_UX.md](Docs/UI_UX.md) | Lineamientos de interfaz |
 
-El dueño de la plataforma ingresa en **http://localhost:5173/plataforma** con una cuenta independiente de los propietarios y empleados. Permite alta de comercios, vinculación de propietarios y suspensión/reactivación con motivo.
+## Contribuir
 
-Aplicar las migraciones y crear el administrador inicial desde las herramientas administrativas:
+1. Creá una rama desde `main`.
+2. Hacé el cambio con sus pruebas. Si tocás SQL, regenerá sqlc y commiteá el código generado.
+3. Corré localmente las pruebas del backend y la suite mock del frontend.
+4. Abrí un pull request y esperá a que CI pase.
 
-```powershell
-docker compose run --rm --no-deps tools goose up
-docker compose run --rm tools go run ./cmd/admin crear-plataforma --nombre "Administrador de plataforma" --email tu-correo@ejemplo.com
-docker compose --profile web up --build -d --wait api web
-```
+Los issues y la documentación del proyecto se escriben en español.
 
-El comando solicita una contraseña de al menos 12 caracteres por entrada estándar, sin eco cuando tiene terminal. Rechaza correos existentes; no cambia contraseñas ni habilita cuentas automáticamente. No hay credenciales predeterminadas. Los administradores se provisionan con este comando, fuera de la API pública.
+## Licencia
 
-Las credenciales de `ADMIN_DATABASE_URL` siguen exclusivamente en las herramientas; la API usa `app_resto_app` sin privilegios administrativos. La suspensión de un comercio conserva sus datos y no bloquea los otros comercios de sus miembros.
-
-## Sprint 2: mesas y pedidos
-
-La sucursal incluye Mesas y Pedidos para salón, mostrador y retiro, con rondas, cantidades fraccionarias, precios históricos, control de versiones, idempotencia y auditoría. Propietario y encargado administran mesas y autorizan anulaciones/cancelaciones con motivo; mozo y cajero cargan y editan consumos. Cocina consulta.
-
-La migración 00006 incorpora el modelo inicial de pedidos. La migración 00007 agrega las rondas, cocina y cierre comercial con cobros descritos en el flujo siguiente. Las pruebas usan una base aislada; no aplican migraciones a desarrollo.
-
-## Flujo operativo de salones y mesas
-
-Desde la sucursal: Salones y Mesas configura salones, mesas y posiciones persistentes; Mesas muestra el plano y abre un panel lateral con comensales, contacto y camarero opcional. El catalogo permite armar un borrador guardado en servidor; confirmar crea una ronda/comanda independiente. Cocina registra preparacion y entrega. Caja abre la sesion y Cobros confirma la cuenta y registra pagos parciales o combinados. Con saldo cero se cierra la atencion y se libera la mesa.
-
-La migracion aditiva 00007 conserva las mesas existentes en el salon Principal y los consumos anteriores como rondas heredadas sin enviarlos a cocina. Requiere aplicarla antes de reconstruir API/web. Ver Docs/Flujo_Mesas_Pedidos.md. Impresoras, pasarelas, descuentos avanzados, stock, gastos y reportes no se incorporan en este flujo. Los medios electronicos se registran manualmente tras comprobar recepcion.
+Distribuido bajo la [licencia MIT](LICENSE). © 2026 Juan Cruz Mora.
