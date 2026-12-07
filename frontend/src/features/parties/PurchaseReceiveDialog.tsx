@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import type { Product } from '../catalog/api'
 import type { Ingredient, PurchaseLineInput, StockBalance, Supplier } from '../inventory/api'
 import './parties.css'
-import './purchase-receive.css'
 
 type Line = PurchaseLineInput
 type Option = { kind: 'variante' | 'insumo'; id: string; label: string; unit: string }
@@ -50,7 +49,7 @@ export function PurchaseReceiveDialog({ suppliers, stock, ingredients, products,
   }
 
   return <div className="party-overlay"><div className="party-dialog" role="dialog" aria-modal="true" aria-labelledby="receive-title">
-    <div className="party-dialog-head"><div><span className="parties-eyebrow">STOCK DE SUCURSAL</span><h2 id="receive-title">Registrar recepción</h2></div><button type="button" className="party-close" aria-label="Cerrar recepción" disabled={busy} onClick={close}>×</button></div>
+    <div className="modal-heading"><div><span className="eyebrow">Stock de sucursal</span><h2 id="receive-title">Registrar recepción</h2></div><button type="button" className="icon-button" aria-label="Cerrar recepción" disabled={busy} onClick={close}>×</button></div>
     <form onSubmit={submit}><fieldset disabled={busy}>
       <label>Proveedor<select name="proveedor_id" required defaultValue=""><option value="">Seleccionar proveedor</option>{suppliers.filter(supplier => supplier.activo).map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.nombre}</option>)}</select></label>
       <label>Número de documento<input name="documento" maxLength={120}/></label>
@@ -59,14 +58,14 @@ export function PurchaseReceiveDialog({ suppliers, stock, ingredients, products,
           <span>{option?.label ?? 'Artículo'} · {option?.unit}</span>
           <label>Cantidad<input type="number" min="0.000001" step="0.000001" value={line.cantidad} onChange={event => setLines(current => current.map((item,position) => position === index ? { ...item, cantidad: event.target.value } : item))} required/></label>
           <label>Costo unitario<input type="number" min="0" step="0.0001" value={line.costo_unitario} onChange={event => setLines(current => current.map((item,position) => position === index ? { ...item, costo_unitario: event.target.value } : item))} required/></label>
-          <button type="button" aria-label={`Quitar ${option?.label ?? 'artículo'}`} onClick={() => setLines(current => current.filter((_,position) => position !== index))}>Quitar</button>
+          <button type="button" className="text-button" aria-label={`Quitar ${option?.label ?? 'artículo'}`} onClick={() => setLines(current => current.filter((_,position) => position !== index))}>Quitar</button>
         </div>})}
-        <div className="purchase-line-add"><label>Producto o ingrediente<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Seleccionar artículo</option><optgroup label="Variantes de reventa con stock activo">{variants.filter(option => !lines.some(line => line.variante_id === option.id)).map(option => <option key={option.id} value={`variante:${option.id}`}>{option.label} · {option.unit}</option>)}</optgroup><optgroup label="Insumos activos">{ingredientsOptions.filter(option => !lines.some(line => line.insumo_id === option.id)).map(option => <option key={option.id} value={`insumo:${option.id}`}>{option.label} · {option.unit}</option>)}</optgroup></select></label><button type="button" className="party-secondary" onClick={addLine}>Agregar línea</button></div>
-        <div className="purchase-option-pages">{hasMoreStock && <button type="button" className="party-link" disabled={loadingMoreStock} onClick={loadMoreStock}>{loadingMoreStock ? 'Cargando variantes…' : 'Cargar más variantes'}</button>}{hasMoreIngredients && <button type="button" className="party-link" disabled={loadingMoreIngredients} onClick={loadMoreIngredients}>{loadingMoreIngredients ? 'Cargando insumos…' : 'Cargar más insumos'}</button>}</div>
+        <div className="purchase-line-add"><label>Producto o ingrediente<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Seleccionar artículo</option><optgroup label="Variantes de reventa con stock activo">{variants.filter(option => !lines.some(line => line.variante_id === option.id)).map(option => <option key={option.id} value={`variante:${option.id}`}>{option.label} · {option.unit}</option>)}</optgroup><optgroup label="Insumos activos">{ingredientsOptions.filter(option => !lines.some(line => line.insumo_id === option.id)).map(option => <option key={option.id} value={`insumo:${option.id}`}>{option.label} · {option.unit}</option>)}</optgroup></select></label><button type="button" className="button secondary" onClick={addLine}>Agregar línea</button></div>
+        <div className="purchase-option-pages">{hasMoreStock && <button type="button" className="text-button" disabled={loadingMoreStock} onClick={loadMoreStock}>{loadingMoreStock ? 'Cargando variantes…' : 'Cargar más variantes'}</button>}{hasMoreIngredients && <button type="button" className="text-button" disabled={loadingMoreIngredients} onClick={loadMoreIngredients}>{loadingMoreIngredients ? 'Cargando insumos…' : 'Cargar más insumos'}</button>}</div>
       </div>
       <label>Observaciones<textarea name="observaciones" maxLength={1000}/></label>
-      <p className="party-callout compact"><strong>Esto registra recepción y stock.</strong><span>No registra pagos, caja, gastos ni saldo adeudado.</span></p>
-      {localError && <p className="party-form-error" role="alert">{localError}</p>}
-    </fieldset><div className="party-dialog-actions"><button type="button" className="party-secondary" disabled={busy} onClick={close}>Cancelar</button><button className="party-primary" disabled={busy || !lines.length}>{busy ? 'Registrando…' : 'Confirmar recepción'}</button></div></form>
+      <p className="notice party-callout"><strong>Esto registra recepción y stock.</strong><span>No registra pagos, caja, gastos ni saldo adeudado.</span></p>
+      {localError && <p className="notice error" role="alert">{localError}</p>}
+    </fieldset><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancelar</button><button className="button primary" disabled={busy || !lines.length}>{busy ? 'Registrando…' : 'Confirmar recepción'}</button></div></form>
   </div></div>
 }
