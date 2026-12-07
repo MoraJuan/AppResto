@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Brand } from '../../shared/ui/Brand'
-import { ErrorNotice } from '../../shared/ui/Feedback'
+import { ErrorNotice, SuccessNotice, Notice } from '../../shared/ui/Feedback'
 import { errorMessage } from '../../shared/api/client'
 import { useSession } from './SessionProvider'
 
@@ -48,13 +48,13 @@ export function ForcedPasswordChange() {
   return <main className="login-page">
     <section className="login-story" aria-label="App Resto">
       <div className="brand"><Brand /></div>
-      <div className="story-copy"><span className="eyebrow">SEGURIDAD DE TU CUENTA</span><h1>Elegí una contraseña propia.</h1><p>El propietario restableció tu acceso con una contraseña temporal. Cambiala para seguir trabajando.</p></div>
+      <div className="story-copy"><span className="eyebrow">Seguridad de tu cuenta</span><h1>Elegí una contraseña propia.</h1><p>El propietario restableció tu acceso con una contraseña temporal. Cambiala para seguir trabajando.</p></div>
       <span className="story-foot">Organización y acceso</span>
     </section>
     <section className="login-content">
       <div className="login-form">
-        <span className="eyebrow">CAMBIO OBLIGATORIO</span><h2>Cambiá tu contraseña</h2><p className="muted">{session?.usuario.email}</p>
-        <div className="notice" role="status">Ingresá la contraseña temporal que te dio el propietario y elegí una nueva.</div>
+        <span className="eyebrow">Cambio obligatorio</span><h2>Cambiá tu contraseña</h2><p className="muted">{session?.usuario.email}</p>
+        <Notice>Ingresá la contraseña temporal que te dio el propietario y elegí una nueva.</Notice>
         {error && <ErrorNotice message={error} />}
         <ChangePasswordForm forced onChanged={() => undefined} />
         <p className="login-help"><button type="button" className="button secondary" onClick={exit}>Cerrar sesión</button></p>
@@ -65,8 +65,8 @@ export function ForcedPasswordChange() {
 
 export function ChangePasswordPage() {
   const [success, setSuccess] = useState('')
-  return <section><div className="page-heading"><div><span className="eyebrow">TU CUENTA</span><h1>Cambiar contraseña</h1><p className="muted">Necesitás tu contraseña actual. Las demás sesiones abiertas se cierran al guardar.</p></div></div>
-    {success && <div className="notice success" role="status">{success}</div>}
+  return <section><div className="page-heading"><div><span className="eyebrow">Tu cuenta</span><h1>Cambiar contraseña</h1><p className="muted">Necesitás tu contraseña actual. Las demás sesiones abiertas se cierran al guardar.</p></div></div>
+    {success && <SuccessNotice message={success} />}
     <div className="panel"><ChangePasswordForm forced={false} onChanged={() => setSuccess('Contraseña actualizada. Cerramos tus otras sesiones.')} /></div>
   </section>
 }

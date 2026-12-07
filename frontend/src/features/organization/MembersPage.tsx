@@ -5,7 +5,7 @@ import { roleLabels, type CommerceAccess, type EmployeeRole, type Member, type M
 import { useResource } from '../../shared/hooks/useResource'
 import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading, Status } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, Status, SuccessNotice } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
 export function MembersPage() {
@@ -22,8 +22,8 @@ function MembersWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const [search, setSearch] = useState('')
   const [success, setSuccess] = useState('')
   const members = resource.data?.filter(member => `${member.nombre} ${member.email}`.toLocaleLowerCase('es').includes(search.toLocaleLowerCase('es'))) ?? []
-  return <section><div className="page-heading"><div><span className="eyebrow">ACCESOS</span><h1>Empleados</h1><p className="muted">Organizá quién puede entrar y con qué rol.</p></div><button className="button primary" onClick={() => { setSuccess(''); setForm('new') }}>Dar acceso</button></div>
-    {success && <div className="notice success" role="status">{success}</div>}
+  return <section><div className="page-heading"><div><span className="eyebrow">Accesos</span><h1>Empleados</h1><p className="muted">Organizá quién puede entrar y con qué rol.</p></div><button className="button primary" onClick={() => { setSuccess(''); setForm('new') }}>Dar acceso</button></div>
+    {success && <SuccessNotice message={success} />}
     <div className="list-toolbar"><div><strong>{resource.data?.length ?? '—'}</strong><span className="muted"> {resource.data?.length === 1 ? 'persona' : 'personas'} en el comercio</span></div><div className="search-field"><label className="sr-only" htmlFor="member-search">Buscar empleado</label><input id="member-search" type="search" placeholder="Buscar por nombre o correo…" value={search} onChange={event => setSearch(event.target.value)} /></div></div>
     {resource.loading && <Loading />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}
     {resource.data && (members.length ? <div className="member-list">{members.map(member => <article className="member-row" key={member.id}>

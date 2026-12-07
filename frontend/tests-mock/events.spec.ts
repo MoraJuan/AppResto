@@ -87,7 +87,7 @@ test('invalidar recursos conserva el borrador del diálogo abierto', async ({ pa
   return route.fulfill({ json: { eventos: [event], cursor: '21', recargar: false, hay_mas: false } })
  })
  await mockApp(page)
- await page.getByRole('button', { name: 'Categorías', exact: true }).click()
+ await page.getByRole('tab', { name: 'Categorías', exact: true }).click()
  await page.getByRole('button', { name: 'Nueva categoría', exact: true }).click()
  await page.getByLabel('Nombre de la categoría').fill('Borrador sin perder')
  const initialCatalogReads = catalogReads

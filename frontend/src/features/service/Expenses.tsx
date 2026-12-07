@@ -4,7 +4,9 @@ import type { Expense, ExpenseCategory, ExpensePage, ExpenseState, PaymentMethod
 import { useCursorList } from '../inventory/useCursorList'
 import { useResource } from '../../shared/hooks/useResource'
 import { errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, SuccessNotice } from '../../shared/ui/Feedback'
+import { formatDateTime } from '../../shared/format'
+import { useBranchTimeZone } from '../../shared/timeZone'
 import { formatMoney, normalizeMoneyInput } from '../../shared/money'
 
 export function useExpenseCategories(commerceId: string, branchId: string, enabled: boolean) {
@@ -48,6 +50,7 @@ export function ExpenseForm({ commerceId, branchId, currency, sessionId, version
 }
 
 export function ExpenseList({ commerceId, branchId, currency, categories, sessionId, showFilters = false, canRevert = false, refreshKey = 0, title, onReverted }: { commerceId: string; branchId: string; currency: string; categories: ExpenseCategory[]; sessionId?: string; showFilters?: boolean; canRevert?: boolean; refreshKey?: number; title: string; onReverted?: () => void }) {
+  const timeZone = useBranchTimeZone()
   const [category, setCategory] = useState('')
   const [state, setState] = useState<ExpenseState | ''>('')
   const [from, setFrom] = useState('')
@@ -78,11 +81,11 @@ export function ExpenseList({ commerceId, branchId, currency, categories, sessio
       <div><label htmlFor="expense-filter-from">Día inicial</label><input id="expense-filter-from" type="date" value={from} onChange={event => setFrom(event.target.value)} /></div>
       <div><label htmlFor="expense-filter-to">Día final</label><input id="expense-filter-to" type="date" value={to} onChange={event => setTo(event.target.value)} /></div>
     </div>}
-    {notice && <div className="notice success" role="status">{notice}</div>}{error && <ErrorNotice message={error} />}
+    {notice && <SuccessNotice message={notice} />}{error && <ErrorNotice message={error} />}
     {list.loading && <Loading label="Cargando gastos…" />}{list.error && <ErrorNotice message={list.error} retry={list.reload} />}
     {totals && totals.por_categoria.length > 0 && <div className="financial-table-wrap"><table className="financial-table expense-totals"><caption>Total por categoría (sin gastos revertidos)</caption><thead><tr><th>Categoría</th><th>Gastos</th><th>Total</th></tr></thead><tbody>{totals.por_categoria.map(row => <tr key={row.categoria}><td>{categoryName(categories, row.categoria)}</td><td>{row.cantidad}</td><td>{formatMoney(currency, row.total)}</td></tr>)}</tbody></table></div>}
     {rows.length > 0 && <div className="financial-table-wrap"><table className="financial-table expense-table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Medio</th><th>Importe</th><th>Estado</th>{canRevert && <th>Acciones</th>}</tr></thead><tbody>{rows.map(expense => <tr key={expense.id}>
-      <td>{dateTime(expense.fecha)}</td>
+      <td>{formatDateTime(expense.fecha, timeZone)}</td>
       <td>{expense.concepto}{expense.responsable_nombre ? <span className="small muted"> · {expense.responsable_nombre}</span> : null}</td>
       <td>{categoryName(categories, expense.categoria)}</td>
       <td>{expense.medio_nombre_snapshot}</td>
@@ -97,4 +100,4 @@ export function ExpenseList({ commerceId, branchId, currency, categories, sessio
   </section>
 }
 
-function dateTime(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('es-AR') }
+

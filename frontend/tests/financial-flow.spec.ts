@@ -8,11 +8,11 @@ test('S10 real: pago mixto, historial persistido, detalle de venta y arqueo de c
   await page.getByRole('article').first().getByRole('link', { name: 'Abrir software' }).click()
 
   // Create a known total of ARS 1,000 for an exactly half cash / half transfer payment.
-  await page.getByRole('button', { name: 'Categorías', exact: true }).click()
+  await page.getByRole('tab', { name: 'Categorías', exact: true }).click()
   await page.getByRole('button', { name: 'Nueva categoría' }).click()
   await page.getByLabel('Nombre de la categoría').fill('S10 Caja')
   await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
-  await page.getByRole('button', { name: 'Productos', exact: true }).click()
+  await page.getByRole('tab', { name: 'Productos', exact: true }).click()
   await page.getByRole('button', { name: 'Nuevo producto' }).click()
   await page.getByLabel('Nombre del producto').fill('S10 Venta mixta')
   await page.getByLabel('Categoría del producto').selectOption({ label: 'S10 Caja' })

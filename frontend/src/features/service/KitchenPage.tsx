@@ -7,7 +7,9 @@ import { useResource } from '../../shared/hooks/useResource'
 import { formatQuantity } from '../../shared/quantity'
 import { useBranchRefresh } from './useBranchRefresh'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, SuccessNotice } from '../../shared/ui/Feedback'
+import { formatTime } from '../../shared/format'
+import { useBranchTimeZone } from '../../shared/timeZone'
 
 const label: Record<KitchenState, string> = { sin_enviar: 'Sin enviar', pendiente: 'Pendiente', en_preparacion: 'En preparación', listo: 'Listo', entregado: 'Entregado', cancelado: 'Anulado' }
 const canHandoff = (role: CommerceAccess['rol']) => role === 'propietario' || role === 'encargado' || role === 'mozo'
@@ -21,6 +23,7 @@ export function KitchenPage() {
   return <KitchenWorkspace key={`${commerce.id}:${branchId}`} commerce={commerce} branchId={branchId} />
 }
 function KitchenWorkspace({ commerce, branchId }: { commerce: CommerceAccess; branchId: string }) {
+  const timeZone = useBranchTimeZone()
   const [sectorId, setSectorId] = useState('')
   const load = useCallback((signal: AbortSignal) => serviceApi.kitchenTickets(commerce.id, branchId, signal, sectorId || undefined), [commerce.id, branchId, sectorId])
   const sectorsLoad = useCallback((signal: AbortSignal) => serviceApi.kitchenSectors(commerce.id, branchId, signal), [commerce.id, branchId])
@@ -43,11 +46,11 @@ function KitchenWorkspace({ commerce, branchId }: { commerce: CommerceAccess; br
     finally { setBusy('') }
   }
   return <section className="service-page kitchen-page">
-    <div className="page-heading"><div><span className="eyebrow">OPERACIÓN · PREPARACIÓN</span><h1>Cocina</h1><p className="muted">Comandas confirmadas de la sucursal, ordenadas por hora.</p></div><div className="kitchen-toolbar"><label htmlFor="kitchen-sector-filter">Sector</label><select id="kitchen-sector-filter" value={sectorId} onChange={event => setSectorId(event.target.value)}><option value="">Todos</option>{(sectors.data?.sectores ?? []).filter(sector => sector.activo).map(sector => <option key={sector.id} value={sector.id}>{sector.nombre}</option>)}</select><button className="button secondary" onClick={resource.reload}>Actualizar</button></div></div>
+    <div className="page-heading"><div><span className="eyebrow">Operación · Preparación</span><h1>Cocina</h1><p className="muted">Comandas confirmadas de la sucursal, ordenadas por hora.</p></div><div className="kitchen-toolbar"><label htmlFor="kitchen-sector-filter">Sector</label><select id="kitchen-sector-filter" value={sectorId} onChange={event => setSectorId(event.target.value)}><option value="">Todos</option>{(sectors.data?.sectores ?? []).filter(sector => sector.activo).map(sector => <option key={sector.id} value={sector.id}>{sector.nombre}</option>)}</select><button className="button secondary" onClick={resource.reload}>Actualizar</button></div></div>
     {sectors.error && <ErrorNotice message={sectors.error} retry={sectors.reload} />}
-    {notice && <div className="notice success" role="status">{notice}</div>}{error && <ErrorNotice message={error} retry={resource.reload} />}
+    {notice && <SuccessNotice message={notice} />}{error && <ErrorNotice message={error} retry={resource.reload} />}
     {resource.loading && <Loading label="Cargando comandas…" />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}
-      {resource.data && (tickets.length ? <div className="kitchen-ticket-list">{tickets.map(ticket => <article className="panel kitchen-ticket" key={ticket.id}><div className="kitchen-ticket-header"><div><span className="eyebrow">COMANDA {ticket.numero}</span><h2>{ticket.canal === 'salon' ? `Mesa ${ticket.mesa_numero ?? '—'}` : ticket.canal === 'retiro' ? 'Retiro' : 'Mostrador'}</h2><p className="small muted">Pedido {ticket.pedido_numero} · {new Date(ticket.creada_en).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} · {elapsed(ticket.creada_en, now)}</p></div><span className="badge">{ticket.items.filter(item => item.estado_cocina === 'listo' || item.estado_cocina === 'entregado').length}/{ticket.items.length} listos</span></div>
+      {resource.data && (tickets.length ? <div className="kitchen-ticket-list">{tickets.map(ticket => <article className="panel kitchen-ticket" key={ticket.id}><div className="kitchen-ticket-header"><div><span className="eyebrow">Comanda {ticket.numero}</span><h2>{ticket.canal === 'salon' ? `Mesa ${ticket.mesa_numero ?? '—'}` : ticket.canal === 'retiro' ? 'Retiro' : 'Mostrador'}</h2><p className="small muted">Pedido {ticket.pedido_numero} · {formatTime(ticket.creada_en, timeZone)} · {elapsed(ticket.creada_en, now)}</p></div><span className="badge">{ticket.items.filter(item => item.estado_cocina === 'listo' || item.estado_cocina === 'entregado').length}/{ticket.items.length} listos</span></div>
         <ul className="kitchen-items">{ticket.items.filter(item => item.estado === 'activo' && item.estado_cocina !== 'entregado' && item.estado_cocina !== 'cancelado').map(item => {
           const state = item.estado_cocina ?? 'pendiente'
           const next = state === 'pendiente' || state === 'sin_enviar' ? 'en_preparacion' : state === 'en_preparacion' ? 'listo' : state === 'listo' && canHandoff(role) ? 'entregado' : null

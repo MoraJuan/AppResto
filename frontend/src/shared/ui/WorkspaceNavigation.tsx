@@ -9,7 +9,7 @@ export function WorkspaceSidebar({ software = false, children }: { software?: bo
   useEffect(() => { setExpanded(false) }, [location.pathname, location.search])
   return <aside className={`sidebar workspace-sidebar ${software ? 'software-sidebar' : ''}`}>
     <div className="sidebar-heading"><Link className="brand" to="/comercios"><Brand /></Link><button className="button secondary menu-toggle" aria-expanded={expanded} aria-controls="workspace-menu" onClick={() => setExpanded(!expanded)}>Menú</button></div>
-    <p className="sidebar-label">{software ? 'SOFTWARE GASTRONÓMICO' : 'ADMINISTRACIÓN'}</p>
+    <p className="sidebar-label">{software ? 'Software gastronómico' : 'Administración'}</p>
     <div id="workspace-menu" className={`workspace-menu ${expanded ? 'expanded' : ''}`}>{children}</div>
   </aside>
 }

@@ -22,7 +22,7 @@ test('S11 subcategorias y combos conservan composicion visible y snapshot despue
   await page.getByRole('link').filter({ hasText: 'resto-extensiones-e2e' }).click()
   await page.getByRole('article').first().getByRole('link', { name: 'Abrir software' }).click()
 
-  await page.getByRole('button', { name: 'Categorías', exact: true }).click()
+  await page.getByRole('tab', { name: 'Categorías', exact: true }).click()
   await page.getByRole('button', { name: 'Nueva categoría', exact: true }).click()
   await page.getByLabel('Nombre de la categoría').fill('S11 Principal')
   await page.getByLabel('Orden de la categoría').fill('10')
@@ -34,7 +34,7 @@ test('S11 subcategorias y combos conservan composicion visible y snapshot despue
   await save(page)
   await expect(page.getByText('Subcategoría de S11 Principal')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Productos', exact: true }).click()
+  await page.getByRole('tab', { name: 'Productos', exact: true }).click()
   await page.getByRole('button', { name: 'Nuevo producto', exact: true }).click()
   await page.getByLabel('Nombre del producto').fill('S11 Limonada')
   await page.locator('#product-category').selectOption({ label: '↳ S11 Combos' })

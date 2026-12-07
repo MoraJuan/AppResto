@@ -5,7 +5,7 @@ import type { Branch, CommerceAccess } from './types'
 import { useResource } from '../../shared/hooks/useResource'
 import { useCommerceEvents } from '../../shared/sync/useCommerceEvents'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { ErrorNotice, Loading, Status } from '../../shared/ui/Feedback'
+import { ErrorNotice, Loading, Status, SuccessNotice } from '../../shared/ui/Feedback'
 import { Modal } from '../../shared/ui/Modal'
 
 export function BranchesPage() {
@@ -23,8 +23,8 @@ function BranchesWorkspace({ commerce }: { commerce: CommerceAccess }) {
   const owner = commerce.rol === 'propietario'
   const canConfigureService = owner || commerce.rol === 'encargado'
   const branches = resource.data?.filter(branch => branch.nombre.toLocaleLowerCase('es').includes(search.toLocaleLowerCase('es'))) ?? []
-  return <section><div className="page-heading"><div><span className="eyebrow">ORGANIZACIÓN</span><h1>Sucursales</h1><p className="muted">{owner ? 'Administrá los locales de tu comercio.' : 'Consultá los locales disponibles para tu equipo.'}</p></div>{owner && <button className="button primary" onClick={() => { setSuccess(''); setForm('new') }}>Nueva sucursal</button>}</div>
-    {success && <div className="notice success" role="status">{success}</div>}
+  return <section><div className="page-heading"><div><span className="eyebrow">Organización</span><h1>Sucursales</h1><p className="muted">{owner ? 'Administrá los locales de tu comercio.' : 'Consultá los locales disponibles para tu equipo.'}</p></div>{owner && <button className="button primary" onClick={() => { setSuccess(''); setForm('new') }}>Nueva sucursal</button>}</div>
+    {success && <SuccessNotice message={success} />}
     <div className="list-toolbar"><div><strong>{resource.data?.length ?? '—'}</strong><span className="muted"> {resource.data?.length === 1 ? `sucursal ${owner ? 'registrada' : 'disponible'}` : `sucursales ${owner ? 'registradas' : 'disponibles'}`}</span></div><div className="search-field"><label className="sr-only" htmlFor="branch-search">Buscar sucursal</label><input id="branch-search" type="search" placeholder="Buscar sucursal…" value={search} onChange={event => setSearch(event.target.value)} /></div></div>
     {resource.loading && <Loading />}{resource.error && <ErrorNotice message={resource.error} retry={resource.reload} />}
     {resource.data && (branches.length ? <div className="branch-grid">{branches.map((branch, index) => <article className="branch-card" key={branch.id}>
