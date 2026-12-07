@@ -16,6 +16,7 @@ INSERT INTO sesion_caja(id,comercio_id,sucursal_id,caja_id,abierta_por_id,saldo_
 SELECT $1::uuid,$2::uuid,$3::uuid,c.id,$4::uuid,$5::text::numeric,
  CASE WHEN (now() AT TIME ZONE s.zona_horaria)::time<s.corte_dia_operativo THEN (now() AT TIME ZONE s.zona_horaria)::date-1 ELSE (now() AT TIME ZONE s.zona_horaria)::date END
 FROM caja c JOIN sucursal s ON s.comercio_id=c.comercio_id AND s.id=c.sucursal_id WHERE c.comercio_id=$2::uuid AND c.sucursal_id=$3::uuid AND c.activo
+AND ($6::uuid IS NULL OR c.id=$6::uuid)
 AND NOT EXISTS(SELECT 1 FROM sesion_caja ss WHERE ss.comercio_id=c.comercio_id AND ss.sucursal_id=c.sucursal_id AND ss.caja_id=c.id AND ss.cerrada_en IS NULL)
 ORDER BY c.nombre,c.id LIMIT 1
 RETURNING jsonb_build_object('id',id,'sesion_id',id,'caja_id',caja_id,'abierta_en',abierta_en,'saldo_inicial',saldo_inicial::text,'efectivo_esperado',saldo_inicial::text,'version',version)
@@ -27,6 +28,7 @@ type AbrirCajaParams struct {
 	SucursalID   pgtype.UUID
 	ActorID      pgtype.UUID
 	SaldoInicial string
+	CajaID       pgtype.UUID
 }
 
 func (q *Queries) AbrirCaja(ctx context.Context, arg AbrirCajaParams) ([]byte, error) {
@@ -36,6 +38,7 @@ func (q *Queries) AbrirCaja(ctx context.Context, arg AbrirCajaParams) ([]byte, e
 		arg.SucursalID,
 		arg.ActorID,
 		arg.SaldoInicial,
+		arg.CajaID,
 	)
 	var jsonb_build_object []byte
 	err := row.Scan(&jsonb_build_object)
@@ -83,6 +86,22 @@ func (q *Queries) CajaActual(ctx context.Context, arg CajaActualParams) (interfa
 	var coalesce interface{}
 	err := row.Scan(&coalesce)
 	return coalesce, err
+}
+
+const cajasSucursal = `-- name: CajasSucursal :one
+SELECT jsonb_build_object('cajas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'nombre',c.nombre,'activo',c.activo) ORDER BY c.nombre,c.id) FROM caja c WHERE c.comercio_id=$1::uuid AND c.sucursal_id=$2::uuid),'[]'::jsonb))
+`
+
+type CajasSucursalParams struct {
+	ComercioID pgtype.UUID
+	SucursalID pgtype.UUID
+}
+
+func (q *Queries) CajasSucursal(ctx context.Context, arg CajasSucursalParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, cajasSucursal, arg.ComercioID, arg.SucursalID)
+	var jsonb_build_object []byte
+	err := row.Scan(&jsonb_build_object)
+	return jsonb_build_object, err
 }
 
 const cerrarCaja = `-- name: CerrarCaja :execrows

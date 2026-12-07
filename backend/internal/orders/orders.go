@@ -35,7 +35,8 @@ type Repository interface {
 	UpdateKitchenState(context.Context, string, string, string, string, int64, string) (int64, error)
 	KitchenOrderID(context.Context, string, string, string) (string, error)
 	CurrentCash(context.Context, string, string) (json.RawMessage, error)
-	OpenCash(context.Context, string, string, string, string, string) (json.RawMessage, error)
+	CashBoxes(context.Context, string, string) (json.RawMessage, error)
+	OpenCash(context.Context, string, string, string, string, string, *string) (json.RawMessage, error)
 	CloseCash(context.Context, string, string, string, string, string, int64) (int64, error)
 	RegisterCashMovement(context.Context, string, string, string, string, string, string, string, string, string, int64) (json.RawMessage, error)
 	ConfirmAccount(context.Context, string, string, string, string, int64) (json.RawMessage, error)
@@ -811,14 +812,23 @@ func (o *Operation) CurrentCash(ctx context.Context) (json.RawMessage, error) {
 	}
 	return o.repo.CurrentCash(ctx, o.commerce, o.branch)
 }
-func (o *Operation) OpenCash(ctx context.Context, id, initial string) (json.RawMessage, error) {
+func (o *Operation) CashBoxes(ctx context.Context) (json.RawMessage, error) {
+	if e := o.RequireRead(); e != nil {
+		return nil, e
+	}
+	return o.repo.CashBoxes(ctx, o.commerce, o.branch)
+}
+func (o *Operation) OpenCash(ctx context.Context, id, initial string, box *string) (json.RawMessage, error) {
 	if e := o.RequireCashier(); e != nil {
 		return nil, e
 	}
 	if !security.ValidID(id) || !validMoney(initial, false) {
 		return nil, invalid("Saldo inicial inválido")
 	}
-	v, e := o.repo.OpenCash(ctx, o.commerce, o.branch, id, o.actor.ID, initial)
+	if box != nil && !security.ValidID(*box) {
+		return nil, invalid("Identificador de caja inválido")
+	}
+	v, e := o.repo.OpenCash(ctx, o.commerce, o.branch, id, o.actor.ID, initial, box)
 	if e != nil {
 		return nil, e
 	}
