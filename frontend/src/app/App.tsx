@@ -56,7 +56,7 @@ function Shell() {
         <NavLink to={`/comercios/${commerce.id}/sucursales`}>Sucursales</NavLink>
         <NavLink to={`/comercios/${commerce.id}/datos`}>Datos del comercio</NavLink>
         {commerce.rol === 'propietario' && <NavLink to={`/comercios/${commerce.id}/empleados`}>Empleados</NavLink>}
-      </>}</nav><div className="sidebar-foot"><span className="small">Organización y acceso</span><span className="small muted">App Resto</span></div>
+      </>}</nav><div className="sidebar-foot"><span className="small">Organización y acceso</span><span className="small muted">Comandante</span></div>
     </WorkspaceSidebar>
     <div className="workspace"><header className="topbar"><div><span className="small muted">Administración</span><strong>{commerce?.nombre ?? 'Administración'}</strong></div><div className="account"><span className="account-name">{session?.usuario.nombre}</span><Link className="button secondary" to="/cuenta/contrasena">Cambiar contraseña</Link><button className="button secondary" onClick={exit} disabled={busy}>{busy ? 'Saliendo…' : 'Cerrar sesión'}</button></div></header>
       <main id="main" ref={main} tabIndex={-1} className="main-content"><Breadcrumbs><Link to="/comercios">Mis comercios</Link>{commerce && <><span aria-hidden="true">/</span><Link to={`/comercios/${commerce.id}/sucursales`}>{commerce.nombre}</Link><span aria-hidden="true">/</span><span aria-current="page">{location.pathname.endsWith('/datos') ? 'Datos del comercio' : location.pathname.endsWith('/empleados') ? 'Empleados' : 'Sucursales'}</span></>}</Breadcrumbs>{error && <ErrorNotice message={error} />}<Outlet /></main>

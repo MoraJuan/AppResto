@@ -1,4 +1,4 @@
-# Frontend App Resto
+# Frontend Comandante
 
 Interfaz web en React, Vite y TypeScript para organización, acceso y operación gastronómica por sucursal. La interfaz está en español y se adapta a escritorio y móvil.
 

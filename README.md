@@ -2,7 +2,7 @@
 
 <img src="frontend/Visual/image.png" alt="" width="72" height="72">
 
-# App Resto
+# Comandante
 
 **Software para restaurantes: mesas, cocina, caja y stock de varios locales en una sola plataforma.**
 
@@ -20,7 +20,7 @@
 
 ## Por qué existe
 
-Un restaurante necesita que el mozo, la cocina y la caja miren lo mismo. Si la comanda se pierde, si dos personas cobran la misma mesa o si el dueño tiene que estar en el local para saber cuánto se vendió, el sistema no sirve. App Resto se ordena alrededor de tres reglas:
+Un restaurante necesita que el mozo, la cocina y la caja miren lo mismo. Si la comanda se pierde, si dos personas cobran la misma mesa o si el dueño tiene que estar en el local para saber cuánto se vendió, el sistema no sirve. Comandante se ordena alrededor de tres reglas:
 
 1. **Cada cosa se carga una vez.** El mozo confirma la ronda y aparece en cocina; cocina la marca lista y el mozo lo ve; la caja cobra sobre lo que se confirmó.
 2. **La plata no se pierde ni se duplica.** Cada cobro, anulación y movimiento de caja queda auditado, y un reintento por un corte de red no duplica nada.
@@ -122,7 +122,7 @@ Docs/             Modelo de datos, flujos, lineamientos de UI y guía de desarro
 
 ## Estado
 
-App Resto está en desarrollo activo: todo lo de las capturas funciona hoy. Lo que todavía no tiene:
+Comandante está en desarrollo activo: todo lo de las capturas funciona hoy. Lo que todavía no tiene:
 
 - Factura electrónica: el ticket es interno y convive con el sistema fiscal que ya use el comercio.
 - Pasarelas de pago integradas. Los cobros con tarjeta o billetera se registran a mano después de comprobarlos.

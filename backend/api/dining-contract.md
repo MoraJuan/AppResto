@@ -9,9 +9,9 @@ Este documento describe la extensiÃ³n aditiva del backend existente para las s
 - `Docs/Base.md`: precio de oferta congelado con cuatro decimales, importe histÃ³rico a centavos; comercio/sucursal, RLS, auditorÃ­a e idempotencia; stock no se repone automÃ¡ticamente.
 - `Docs/Flujo_Mesas_Pedidos.md`: rondas persistidas, comandas histÃ³ricas, versiones esperadas, cierre cuando no queda saldo y compatibilidad del flujo actual.
 - `Docs/Auditoria_ERP_20261030.md`: marca cuentas por comensal, traslado y sectores como pendientes; documenta las referencias oficiales de Fudo.
-- Fudo, [Ventas por comensal](https://soporte.fu.do/es/articles/11730673-modulo-de-ventas-por-comensal), consultado 2026-10-30: varias ventas pueden existir dentro de una misma mesa. AppResto adapta la idea a varias `cuenta_venta` bajo un mismo `pedido`.
-- Fudo, [Monitor de cocina (KDS)](https://soporte.fu.do/es/articles/11730998-sistema-de-monitor-de-cocina-kds), consultado 2026-10-30: los productos se filtran por Ã¡rea/sector y conservan estados individuales. AppResto adapta el ruteo a sectores por sucursal.
-- Fudo, [Salas y mesas](https://soporte.fu.do/es/articles/11730986-salas-y-mesas): referencia de configuraciÃ³n fÃ­sica; no determina el modelo de datos de AppResto.
+- Fudo, [Ventas por comensal](https://soporte.fu.do/es/articles/11730673-modulo-de-ventas-por-comensal), consultado 2026-10-30: varias ventas pueden existir dentro de una misma mesa. Comandante adapta la idea a varias `cuenta_venta` bajo un mismo `pedido`.
+- Fudo, [Monitor de cocina (KDS)](https://soporte.fu.do/es/articles/11730998-sistema-de-monitor-de-cocina-kds), consultado 2026-10-30: los productos se filtran por Ã¡rea/sector y conservan estados individuales. Comandante adapta el ruteo a sectores por sucursal.
+- Fudo, [Salas y mesas](https://soporte.fu.do/es/articles/11730986-salas-y-mesas): referencia de configuraciÃ³n fÃ­sica; no determina el modelo de datos de Comandante.
 
 ## Decisiones de modelo
 

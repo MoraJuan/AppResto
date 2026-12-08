@@ -46,7 +46,7 @@ export function ForcedPasswordChange() {
   const [error, setError] = useState('')
   const exit = async () => { setError(''); try { await logout() } catch (error) { setError(errorMessage(error)) } }
   return <main className="login-page">
-    <section className="login-story" aria-label="App Resto">
+    <section className="login-story" aria-label="Comandante">
       <div className="brand"><Brand /></div>
       <div className="story-copy"><span className="eyebrow">Seguridad de tu cuenta</span><h1>Elegí una contraseña propia.</h1><p>El propietario restableció tu acceso con una contraseña temporal. Cambiala para seguir trabajando.</p></div>
       <span className="story-foot">Organización y acceso</span>

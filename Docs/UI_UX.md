@@ -1,4 +1,4 @@
-# UI/UX AppResto
+# UI/UX Comandante
 
 ## Foundations
 

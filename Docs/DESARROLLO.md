@@ -1,6 +1,6 @@
 # Desarrollo
 
-Todo lo necesario para levantar App Resto, administrarlo y probarlo en local. Para una vista general del proyecto, ver el [README](../README.md).
+Todo lo necesario para levantar Comandante, administrarlo y probarlo en local. Para una vista general del proyecto, ver el [README](../README.md).
 
 ## Requisitos
 

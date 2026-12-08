@@ -35,7 +35,7 @@ export function CommerceList() {
         <div>
           <span className="eyebrow">Plataforma</span>
           <h1>Comercios</h1>
-          <p className="muted">Gestioná el alta y el acceso de los negocios a App Resto.</p>
+          <p className="muted">Gestioná el alta y el acceso de los negocios a Comandante.</p>
         </div>
         <Link className="button primary" to="/plataforma/comercios/nuevo">
           Nuevo comercio
