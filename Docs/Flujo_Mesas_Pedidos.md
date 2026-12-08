@@ -12,7 +12,7 @@ Basado en la documentación oficial de Fudo consultada en la fecha indicada:
 - [Cierre de mesa](https://ayuda.fu.do/pt-br/como-fechar-mesa): resumen de consumos, medios combinados y registro de caja.
 - [Mostrador](https://soporte.fu.do/es/articles/11730844-7-mostrador-meson): operación sin ocupar mesa, también para retiro.
 
-Las decisiones concretas siguientes son adaptaciones para AppResto. No implican reproducir todas las funciones ni el diseño de Fudo.
+Las decisiones concretas siguientes son adaptaciones para Comandante. No implican reproducir todas las funciones ni el diseño de Fudo.
 
 Esta ampliación reemplaza las restricciones de Base.md que excluían salones, plano y comandas. Mantiene el monolito Go, PostgreSQL, pgx/sqlc/goose, React/Vite, catálogo existente, roles fijos, auditoría, idempotencia y outbox.
 

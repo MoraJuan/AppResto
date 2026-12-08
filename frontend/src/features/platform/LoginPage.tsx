@@ -25,12 +25,12 @@ export function PlatformLogin() {
   }
   return (
     <main className="login-page">
-      <section className="login-story" aria-label="App Resto">
+      <section className="login-story" aria-label="Comandante">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
             R
           </span>
-          App Resto
+          Comandante
         </div>
         <div className="story-copy">
           <span className="eyebrow">Administración de la plataforma</span>
@@ -39,7 +39,7 @@ export function PlatformLogin() {
             <br />
             Una plataforma.
           </h1>
-          <p>Gestioná el alta y la habilitación de los comercios que usan App Resto.</p>
+          <p>Gestioná el alta y la habilitación de los comercios que usan Comandante.</p>
         </div>
         <span className="story-foot">Administración del SaaS</span>
       </section>

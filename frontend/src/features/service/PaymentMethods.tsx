@@ -45,7 +45,7 @@ export function PaymentMethodAdmin({ commerceId, methods, onSaved }: { commerceI
    const editable = method.editable ?? !method.integrado
    return editable
     ? <form className="panel kitchen-sector-card" key={method.id} onSubmit={event => { event.preventDefault(); void update(method, event.currentTarget) }}><div><label htmlFor={`payment-name-${method.id}`}>Nombre</label><input id={`payment-name-${method.id}`} name="nombre" defaultValue={method.nombre} maxLength={80} required /></div><p className="small muted">Clase {method.clase}</p><label className="check-field"><input type="checkbox" name="activo" defaultChecked={method.activo} />Activo en nuevos cobros</label><button className="button secondary" disabled={Boolean(busy)}>{busy === method.id ? 'Guardando…' : 'Guardar'}</button></form>
-    : <article className="panel kitchen-sector-card" key={method.id}><h3>{method.nombre}</h3><p className="small muted">Clase {method.clase} · {method.activo ? 'Activo' : 'Inactivo'}</p><p className="small muted">Medio integrado en AppResto</p></article>
+    : <article className="panel kitchen-sector-card" key={method.id}><h3>{method.nombre}</h3><p className="small muted">Clase {method.clase} · {method.activo ? 'Activo' : 'Inactivo'}</p><p className="small muted">Medio integrado en Comandante</p></article>
   })}</div>
  </section>
 }

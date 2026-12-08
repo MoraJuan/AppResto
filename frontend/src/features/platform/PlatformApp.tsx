@@ -35,7 +35,7 @@ function Shell() {
           <span className="brand-mark" aria-hidden="true">
             R
           </span>
-          App Resto
+          Comandante
         </Link>
         <p className="sidebar-label">Plataforma</p>
         <nav aria-label="Navegación de plataforma">

@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: App Resto
+  title: Comandante
   version: 0.7.0
   description: Organización, acceso y catálogo por sucursal. Cookie revocable. Escrituras requieren Origin autorizado y, excepto
     login, X-CSRF-Token. Sin registro público ni CORS; el cliente web usa el mismo origen mediante proxy.

@@ -19,7 +19,7 @@ export function LoginPage() {
     finally { setBusy(false) }
   }
   return <main className="login-page">
-    <section className="login-story" aria-label="App Resto">
+    <section className="login-story" aria-label="Comandante">
       <div className="brand"><Brand /></div>
       <div className="story-copy"><span className="eyebrow">Tu comercio, en orden</span><h1>Una base simple.<br />Un equipo conectado.</h1><p>Administrá tus comercios, organizá las sucursales y dale a cada persona el acceso que necesita.</p></div>
       <span className="story-foot">Organización y acceso</span>
