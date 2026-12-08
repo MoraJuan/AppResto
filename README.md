@@ -6,7 +6,7 @@
 
 **Software para restaurantes: mesas, cocina, caja y stock de varios locales en una sola plataforma.**
 
-[![CI](https://github.com/MoraJuan/AppResto/actions/workflows/ci.yml/badge.svg)](https://github.com/MoraJuan/AppResto/actions/workflows/ci.yml) ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17_con_RLS-4169E1?logo=postgresql&logoColor=white) ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-estricto-3178C6?logo=typescript&logoColor=white) [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/MoraJuan/Comandante/actions/workflows/ci.yml/badge.svg)](https://github.com/MoraJuan/Comandante/actions/workflows/ci.yml) ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17_con_RLS-4169E1?logo=postgresql&logoColor=white) ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-estricto-3178C6?logo=typescript&logoColor=white) [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 
 [Qué hace](#qué-hace) · [Cómo está hecho](#cómo-está-hecho) · [Probarlo](#probarlo-en-local) · [Desarrollo](Docs/DESARROLLO.md) · [Arquitectura](backend/ARCHITECTURE.md) · [Estado](#estado)
 
@@ -79,8 +79,8 @@ El detalle de cada módulo, las reglas de dependencias y el flujo de una solicit
 Hace falta Docker Desktop. No hace falta instalar Go ni PostgreSQL.
 
 ```powershell
-git clone https://github.com/MoraJuan/AppResto.git
-cd AppResto
+git clone https://github.com/MoraJuan/Comandante.git
+cd Comandante
 Copy-Item .env.example .env
 
 docker compose up -d --wait postgres
